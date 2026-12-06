@@ -56,8 +56,14 @@ lines written while resolving relationships keep their trace ids. Each HTTP requ
 span of its own, and its `traceparent` header carries that span's context, so the downstream service's trace continues
 right under it. A fetch served in-process shows the operation it executes nested under it instead.
 
-Each stage's duration is also recorded in a histogram, in seconds. The histograms advise bucket boundaries from 0.5 ms to
-10 s - stages often finish well under a millisecond - which an SDK view of your own still overrides:
+![A request with includes traced in Jaeger](/assets/images/otel/jaeger-include-trace.png "A request with includes traced in Jaeger")
+
+*`GET /users?filter[id]=1,4&include=citizenships,placeOfBirth,relatives` in Jaeger, with `pluginPhasesEnabled` on: the
+operation, each plugin visiting each phase, the data retrieval, and the `citizenships` relationship resolving with
+phases of its own. The HTTP server span comes from the OpenTelemetry Java agent.*
+
+Each stage's duration is also recorded in a histogram, in seconds. The histograms advise bucket boundaries from
+0.5 ms to 10 s - stages often finish well under a millisecond - which an SDK view of your own still overrides:
 
 | Metric | Attributes |
 |--------|------------|
@@ -69,11 +75,22 @@ Each stage's duration is also recorded in a histogram, in seconds. The histogram
 | `jsonapi4j.outgoing_request.duration` | `http.request.method`, `jsonapi4j.include.resource_type` |
 | `jsonapi4j.plugin.phase.duration` | the operation's, plus `jsonapi4j.plugin.name`, `jsonapi4j.plugin.phase` |
 
+![Operations per second in Grafana](/assets/images/otel/grafana-operations-rate.png "Operations per second in Grafana")
+
+*Operations per second by operation and resource type, under varying load, in Grafana:*
+`sum by (jsonapi4j_operation_type, jsonapi4j_resource_type) (rate(jsonapi4j_operation_duration_seconds_count[1m]))`
+
 A failed stage adds `error.type` (the exception class) to both its span and its metric, and marks the span as an
 error. So does an HTTP request answered with a status of 400 or above, with the status code as `error.type`; its span
 also carries `http.response.status_code` and `url.full`. Metric attributes only take values from your domain (resource
-types, relationship names, plugin names), so the number of time series stays bounded. Values that vary per request, such as the include paths or how many ids a fetch
-requested, go on the spans only.
+types, relationship names, plugin names), so the number of time series stays bounded. Values that vary per request,
+such as the include paths or how many ids a fetch requested, go on the spans only.
+
+![A failed operation traced in Jaeger](/assets/images/otel/jaeger-error-trace.png "A failed operation traced in Jaeger")
+
+*`GET /users/999`: the operation and its data retrieval are marked as errors, with `error.type` and the exception
+recorded as a span event. The HTTP server span answers `404` without being an error itself - a client error, by
+OpenTelemetry's conventions.*
 
 **Plugin phases are off by default.** When `pluginPhasesEnabled` is on, each plugin that visits each phase gets its own
 span: access control evaluation, sparse fieldsets, your own plugins. Each plugin visits up to four phases per
