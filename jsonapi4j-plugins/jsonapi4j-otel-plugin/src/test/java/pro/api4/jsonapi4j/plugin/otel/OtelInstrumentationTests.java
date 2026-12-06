@@ -250,6 +250,18 @@ public class OtelInstrumentationTests {
         }
 
         @Test
+        public void beginOperation_closed_recordsIntoSubMillisecondToSecondsBuckets() {
+            OtelInstrumentation sut = new OtelInstrumentation(openTelemetry, new DefaultOtelProperties());
+
+            sut.beginOperation(readUserStage()).close();
+
+            assertThat(singlePoint("jsonapi4j.operation.duration").getBoundaries())
+                    .isEqualTo(OtelInstrumentation.DURATION_BUCKET_BOUNDARIES)
+                    .startsWith(0.0005)
+                    .endsWith(10d);
+        }
+
+        @Test
         public void beginOperation_failed_recordsTheErrorType() {
             OtelInstrumentation sut = new OtelInstrumentation(openTelemetry, new DefaultOtelProperties());
 

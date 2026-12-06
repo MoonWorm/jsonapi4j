@@ -54,7 +54,8 @@ lines written while resolving relationships keep their trace ids. Each HTTP requ
 span of its own, and its `traceparent` header carries that span's context, so the downstream service's trace continues
 right under it. A fetch served in-process shows the operation it executes nested under it instead.
 
-Each stage's duration is also recorded in a histogram, in seconds:
+Each stage's duration is also recorded in a histogram, in seconds. The histograms advise bucket boundaries from 0.5 ms to
+10 s - stages often finish well under a millisecond - which an SDK view of your own still overrides:
 
 | Metric | Attributes |
 |--------|------------|

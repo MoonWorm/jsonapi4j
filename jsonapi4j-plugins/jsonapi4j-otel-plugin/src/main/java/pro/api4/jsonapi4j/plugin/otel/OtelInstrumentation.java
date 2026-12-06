@@ -58,6 +58,16 @@ final class OtelInstrumentation implements JsonApi4jInstrumentation {
     static final AttributeKey<String> HTTP_REQUEST_METHOD = AttributeKey.stringKey("http.request.method");
     static final AttributeKey<String> URL_FULL = AttributeKey.stringKey("url.full");
     static final String HTTP_RESPONSE_PREFIX = "http.response.";
+
+    /**
+     * Bucket boundaries, in seconds, advised for every stage duration histogram. Without advice the SDK applies its
+     * default boundaries - meant for milliseconds - so every stage under 5 seconds would land in one bucket. Stages run
+     * mostly in-process, often well under a millisecond, so the boundaries start at half of one; the upper ones cover
+     * include fetches made over HTTP. An SDK view configured by the application still takes precedence.
+     */
+    static final List<Double> DURATION_BUCKET_BOUNDARIES = List.of(
+            0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1d, 2.5, 5d, 7.5, 10d
+    );
     static final String HTTP_RESPONSE_STATUS_CODE =
             HTTP_RESPONSE_PREFIX + StageObservation.STATUS_CODE_ATTRIBUTE;
     static final AttributeKey<String> ERROR_TYPE = AttributeKey.stringKey("error.type");
@@ -308,6 +318,7 @@ final class OtelInstrumentation implements JsonApi4jInstrumentation {
         return meter.histogramBuilder(name)
                 .setDescription(description)
                 .setUnit("s")
+                .setExplicitBucketBoundariesAdvice(DURATION_BUCKET_BOUNDARIES)
                 .build();
     }
 
