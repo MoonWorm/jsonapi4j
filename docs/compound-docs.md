@@ -119,12 +119,10 @@ CompoundDocsResolverConfig config = new CompoundDocsResolverConfig(
     1000                                      // cacheMaxSize
 );
 
-CompoundDocsResolver resolver = new CompoundDocsResolver(
-    config,
-    new ObjectMapper(),
-    Executors.newCachedThreadPool(),
-    new InMemoryCompoundDocsResourceCache(1000)   // or null to disable caching
-);
+ExecutorService executor = Executors.newCachedThreadPool();   // runs fetches in parallel; yours to shut down
+CompoundDocsResolver resolver = CompoundDocsResolver.builder(config, new ObjectMapper(), executor)
+    .cache(new InMemoryCompoundDocsResourceCache(1000))   // optional: no caching without it
+    .build();
 ```
 
 Then, for every proxied `GET` that carries an `include` parameter and got a `2xx` from the backend:

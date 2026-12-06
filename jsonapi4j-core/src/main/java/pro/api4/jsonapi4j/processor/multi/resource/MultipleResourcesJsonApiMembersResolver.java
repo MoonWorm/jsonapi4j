@@ -9,8 +9,8 @@ import pro.api4.jsonapi4j.exception.ResourceNotFoundException;
 import pro.api4.jsonapi4j.processor.resolvers.DefaultRelationshipResolver;
 import pro.api4.jsonapi4j.domain.RelationshipName;
 import pro.api4.jsonapi4j.model.document.LinksObject;
-import pro.api4.jsonapi4j.principal.AuthenticatedPrincipalContextHolder;
-import pro.api4.jsonapi4j.principal.Principal;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.processor.util.RelationshipTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.api4.jsonapi4j.response.PaginationContext;
@@ -34,15 +34,22 @@ public class MultipleResourcesJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, A
     private static final Logger log = LoggerFactory.getLogger(MultipleResourcesJsonApiMembersResolver.class);
 
     private final MultipleResourcesJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext;
-    private final Executor executor;
+    private final RelationshipTasks relationshipTasks;
 
     public MultipleResourcesJsonApiMembersResolver(
             MultipleResourcesJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext,
             Executor executor
     ) {
+        this(jsonApiContext, new RelationshipTasks(executor, JsonApi4jInstrumentation.NO_OP, null));
+    }
+
+    public MultipleResourcesJsonApiMembersResolver(
+            MultipleResourcesJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext,
+            RelationshipTasks relationshipTasks
+    ) {
         super(jsonApiContext);
         this.jsonApiContext = jsonApiContext;
-        this.executor = executor;
+        this.relationshipTasks = relationshipTasks;
     }
 
     public LinksObject resolveDocLinks(REQUEST request,
@@ -130,19 +137,16 @@ public class MultipleResourcesJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, A
                             .stream()
                             .collect(Collectors.toMap(
                                     Map.Entry::getKey,
-                                    e -> {
-                                        Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                        return CompletableFuture.supplyAsync(() -> {
-                                            AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                            try {
-                                                return e.getValue().resolveRequestedData(request, dto);
-                                            } catch (ResourceNotFoundException nfe) {
-                                                return createToManyRelationshipsWithEmptyData(e.getKey(), request, dto);
-                                            } finally {
-                                                AuthenticatedPrincipalContextHolder.clear();
+                                    e -> relationshipTasks.perResource(
+                                            e.getKey(),
+                                            () -> {
+                                                try {
+                                                    return e.getValue().resolveRequestedData(request, dto);
+                                                } catch (ResourceNotFoundException nfe) {
+                                                    return createToManyRelationshipsWithEmptyData(e.getKey(), request, dto);
+                                                }
                                             }
-                                        }, executor);
-                                    })
+                                    ))
                             )
             );
 
@@ -153,19 +157,16 @@ public class MultipleResourcesJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, A
                             .stream()
                             .collect(Collectors.toMap(
                                     Map.Entry::getKey,
-                                    e -> {
-                                        Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                        return CompletableFuture.supplyAsync(() -> {
-                                            AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                            try {
-                                                return e.getValue().resolveRequestedData(request, dto);
-                                            } catch (ResourceNotFoundException nfe) {
-                                                return createToOneRelationshipWithNullData(e.getKey(), request, dto);
-                                            } finally {
-                                                AuthenticatedPrincipalContextHolder.clear();
+                                    e -> relationshipTasks.perResource(
+                                            e.getKey(),
+                                            () -> {
+                                                try {
+                                                    return e.getValue().resolveRequestedData(request, dto);
+                                                } catch (ResourceNotFoundException nfe) {
+                                                    return createToOneRelationshipWithNullData(e.getKey(), request, dto);
+                                                }
                                             }
-                                        }, executor);
-                                    })
+                                    ))
                             )
             );
         }
@@ -176,23 +177,16 @@ public class MultipleResourcesJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, A
                         .stream()
                         .collect(toMap(
                                 Map.Entry::getKey,
-                                e -> {
-                                    Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                    return CompletableFuture.supplyAsync(
-                                            () -> {
-                                                AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                                try {
-                                                    log.debug("Batch processing of '{}' To-Many relationship", e.getKey());
-                                                    Map<DATA_SOURCE_DTO, ToManyRelationshipObject> result
-                                                            = new HashMap<>(e.getValue().resolveRequestedData(request, dtos));
-                                                    return unmodifiableMap(result);
-                                                } finally {
-                                                    AuthenticatedPrincipalContextHolder.clear();
-                                                }
-                                            },
-                                            executor
-                                    );
-                                }));
+                                e -> relationshipTasks.inBatch(
+                                        e.getKey(),
+                                        dtos,
+                                        () -> {
+                                            log.debug("Batch processing of '{}' To-Many relationship", e.getKey());
+                                            Map<DATA_SOURCE_DTO, ToManyRelationshipObject> result
+                                                    = new HashMap<>(e.getValue().resolveRequestedData(request, dtos));
+                                            return unmodifiableMap(result);
+                                        }
+                                )));
 
         // to one relationship - batch resolvers
         Map<RelationshipName, CompletableFuture<Map<DATA_SOURCE_DTO, ToOneRelationshipObject>>> toOneRelationshipBatchFutures =
@@ -200,25 +194,18 @@ public class MultipleResourcesJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, A
                         .stream()
                         .collect(toMap(
                                 Map.Entry::getKey,
-                                e -> {
-                                    Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                    return CompletableFuture.supplyAsync(
-                                            () -> {
-                                                AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                                try {
-                                                    log.debug("Batch processing of '{}' To-One relationship", e.getKey());
-                                                    Map<DATA_SOURCE_DTO, ToOneRelationshipObject> resolvedResult
-                                                            = e.getValue().resolveRequestedData(request, dtos);
-                                                    Map<DATA_SOURCE_DTO, ToOneRelationshipObject> result
-                                                            = new HashMap<>(resolvedResult);
-                                                    return unmodifiableMap(result);
-                                                } finally {
-                                                    AuthenticatedPrincipalContextHolder.clear();
-                                                }
-                                            },
-                                            executor
-                                    );
-                                })
+                                e -> relationshipTasks.inBatch(
+                                        e.getKey(),
+                                        dtos,
+                                        () -> {
+                                            log.debug("Batch processing of '{}' To-One relationship", e.getKey());
+                                            Map<DATA_SOURCE_DTO, ToOneRelationshipObject> resolvedResult
+                                                    = e.getValue().resolveRequestedData(request, dtos);
+                                            Map<DATA_SOURCE_DTO, ToOneRelationshipObject> result
+                                                    = new HashMap<>(resolvedResult);
+                                            return unmodifiableMap(result);
+                                        }
+                                ))
                         );
 
         return new MultipleResourcesRelationshipFutures<>(

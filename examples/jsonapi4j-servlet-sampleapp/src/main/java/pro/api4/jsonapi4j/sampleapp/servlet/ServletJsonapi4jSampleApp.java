@@ -3,6 +3,7 @@ package pro.api4.jsonapi4j.sampleapp.servlet;
 import jakarta.servlet.ServletContext;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
+import io.opentelemetry.api.GlobalOpenTelemetry;
 import pro.api4.jsonapi4j.config.JsonApi4jProperties;
 import pro.api4.jsonapi4j.config.MetaConfigComposer;
 import pro.api4.jsonapi4j.domain.DomainRegistry;
@@ -22,6 +23,8 @@ import pro.api4.jsonapi4j.plugin.oas.JsonApiOasPlugin;
 import pro.api4.jsonapi4j.sampleapp.oas.RateLimitHeadersCustomizer;
 import pro.api4.jsonapi4j.plugin.oas.config.DefaultOasProperties;
 import pro.api4.jsonapi4j.plugin.oas.init.JsonApiOasServletContainerInitializer;
+import pro.api4.jsonapi4j.plugin.otel.JsonApiOtelPlugin;
+import pro.api4.jsonapi4j.plugin.otel.config.DefaultOtelProperties;
 import pro.api4.jsonapi4j.plugin.sf.JsonApiSparseFieldsetsPlugin;
 import pro.api4.jsonapi4j.plugin.sf.config.DefaultSfProperties;
 import pro.api4.jsonapi4j.sampleapp.domain.country.CountryCurrenciesRelationship;
@@ -103,6 +106,10 @@ public class ServletJsonapi4jSampleApp {
                 List.of(new RateLimitHeadersCustomizer())
         ));
         pluginRegistryBuilder.register(new JsonApiCompoundDocsPlugin(DefaultCompoundDocsProperties.toCdProperties(jsonApi4jPropertiesRaw)));
+        pluginRegistryBuilder.register(new JsonApiOtelPlugin(
+                GlobalOpenTelemetry.get(),
+                DefaultOtelProperties.toOtelProperties(jsonApi4jPropertiesRaw)
+        ));
         PluginRegistry pluginRegistry = pluginRegistryBuilder.build();
 
         // set to the context

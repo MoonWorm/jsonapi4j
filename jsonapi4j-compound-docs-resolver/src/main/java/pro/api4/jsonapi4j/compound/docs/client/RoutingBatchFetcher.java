@@ -7,6 +7,7 @@ import pro.api4.jsonapi4j.compound.docs.cache.CompoundDocsResourceCache;
 import pro.api4.jsonapi4j.compound.docs.config.CompoundDocsResolverConfig;
 import pro.api4.jsonapi4j.compound.docs.exception.DomainResolutionException;
 import pro.api4.jsonapi4j.compound.docs.json.JsonApiResponseParser;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
 
 import java.util.concurrent.Executor;
 
@@ -67,21 +68,38 @@ public class RoutingBatchFetcher implements BatchFetcher<DomainSettings> {
                                               JsonApiResponseParser responseParser,
                                               Executor executor,
                                               CompoundDocsResolverConfig config) {
-        BatchFetcher<DomainSettings.OverHttp> overHttp = chunked(httpFetcher, executor, config);
+        return compose(
+                httpFetcher, inProcessFetcher, cache, responseParser, executor, config, JsonApi4jInstrumentation.NO_OP
+        );
+    }
+
+    /**
+     * @param instrumentation whose context the chunks of a fetch, fetched in parallel, are run with
+     */
+    public static RoutingBatchFetcher compose(BatchFetcher<DomainSettings.OverHttp> httpFetcher,
+                                              BatchFetcher<DomainSettings.InProcess> inProcessFetcher,
+                                              CompoundDocsResourceCache cache,
+                                              JsonApiResponseParser responseParser,
+                                              Executor executor,
+                                              CompoundDocsResolverConfig config,
+                                              JsonApi4jInstrumentation instrumentation) {
+        BatchFetcher<DomainSettings.OverHttp> overHttp = chunked(httpFetcher, executor, config, instrumentation);
         if (cache != null) {
             overHttp = new CachingBatchFetcher<>(overHttp, cache, responseParser, config.getPropagation());
         }
         return inProcessFetcher == null
                 ? new RoutingBatchFetcher(overHttp)
-                : new RoutingBatchFetcher(overHttp, chunked(inProcessFetcher, executor, config));
+                : new RoutingBatchFetcher(overHttp, chunked(inProcessFetcher, executor, config, instrumentation));
     }
 
     private static <R extends DomainSettings> BatchFetcher<R> chunked(BatchFetcher<R> fetcher,
                                                                       Executor executor,
-                                                                      CompoundDocsResolverConfig config) {
+                                                                      CompoundDocsResolverConfig config,
+                                                                      JsonApi4jInstrumentation instrumentation) {
         return new ChunkingBatchFetcher<>(
                 new ErrorStrategyAwareBatchFetcher<>(fetcher, config.getErrorStrategy()),
-                executor
+                executor,
+                instrumentation
         );
     }
 

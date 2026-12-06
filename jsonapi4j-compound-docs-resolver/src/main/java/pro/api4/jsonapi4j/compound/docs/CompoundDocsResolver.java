@@ -1,5 +1,6 @@
 package pro.api4.jsonapi4j.compound.docs;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,11 @@ import pro.api4.jsonapi4j.compound.docs.json.ResourceLinkage;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.exception.UnsupportedIncludeException;
 import pro.api4.jsonapi4j.exception.UnsupportedIncludeException.UnsupportedInclude;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.payload.IncludesObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.payload.IncludeFetchObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
+import pro.api4.jsonapi4j.instrumentation.propagation.ThreadContext;
 import pro.api4.jsonapi4j.processor.IdAndType;
 
 import java.time.Duration;
@@ -62,55 +68,114 @@ public class CompoundDocsResolver {
     private final JsonApiResponseWriter jsonApiResponseWriter;
 
     private final Executor executor;
+    private final JsonApi4jInstrumentation instrumentation;
+    private final StageObserver observer;
+
+    private CompoundDocsResolver(CompoundDocsResolverBuilder builder) {
+        this.config = builder.config;
+        this.includesChecker = IncludesChecker.from(builder.config);
+        this.jsonApiResponseParser = new JsonApiResponseParser(builder.objectMapper);
+        this.jsonApiResponseWriter = new JsonApiResponseWriter(builder.objectMapper);
+        this.executor = builder.executor;
+        this.instrumentation = builder.instrumentation;
+        this.observer = StageObserver.of(builder.instrumentation);
+        this.fetcher = builder.fetcher != null
+                ? builder.fetcher
+                : RoutingBatchFetcher.compose(
+                        new JsonApi4jCompoundDocsApiHttpClient(
+                                builder.objectMapper,
+                                builder.config,
+                                builder.instrumentation
+                        ),
+                        builder.inProcessFetcher,
+                        builder.cache,
+                        jsonApiResponseParser,
+                        builder.executor,
+                        builder.config,
+                        builder.instrumentation
+                );
+    }
 
     /**
-     * Creates a resolver that also fetches resource types served in-process - those routed with
-     * {@link DomainSettings#inProcess(int)}.
+     * Starts a resolver with what it can't run without. Everything else is optional and off until set - see
+     * {@link CompoundDocsResolverBuilder}.
      *
-     * @param cache            the resource cache for resources fetched over HTTP, or {@code null} to disable caching
-     * @param inProcessFetcher fetches the resources the app serves itself, or {@code null} when there are none
+     * @param config       how includes are resolved
+     * @param objectMapper reads the documents fetched and writes the enriched one
+     * @param executor     runs fetches in parallel - one per resource type, and per chunk of ids. It is also what lets
+     *                     resolution stop waiting for a fetch at the includes deadline, so it should not run tasks on
+     *                     the calling thread. The caller owns it and shuts it down.
      */
-    public CompoundDocsResolver(CompoundDocsResolverConfig config,
-                                ObjectMapper objectMapper,
-                                Executor executor,
-                                CompoundDocsResourceCache cache,
-                                BatchFetcher<DomainSettings.InProcess> inProcessFetcher) {
-        this(
-                config,
-                objectMapper,
-                executor,
-                RoutingBatchFetcher.compose(
-                        new JsonApi4jCompoundDocsApiHttpClient(
-                                Validate.notNull(objectMapper, "ObjectMapper is not configured"),
-                                Validate.notNull(config, "CompoundDocsResolverConfig is not configured")
-                        ),
-                        inProcessFetcher,
-                        cache,
-                        new JsonApiResponseParser(objectMapper),
-                        Validate.notNull(executor, "Executor is not configured"),
-                        config
-                )
+    public static CompoundDocsResolverBuilder builder(CompoundDocsResolverConfig config,
+                                                      ObjectMapper objectMapper,
+                                                      Executor executor) {
+        return new CompoundDocsResolverBuilder(
+                Validate.notNull(config, "CompoundDocsResolverConfig must not be null"),
+                Validate.notNull(objectMapper, "ObjectMapper must not be null"),
+                Validate.notNull(executor, "Executor must not be null")
         );
     }
 
-    CompoundDocsResolver(CompoundDocsResolverConfig config,
-                         ObjectMapper objectMapper,
-                         Executor executor,
-                         RoutingBatchFetcher fetcher) {
-        Validate.notNull(config, "CompoundDocsResolverConfig is not configured");
+    /**
+     * Builds a {@link CompoundDocsResolver}. The optional parts default to off: no caching, no types served in-process,
+     * nothing observed.
+     */
+    public static final class CompoundDocsResolverBuilder {
 
-        Validate.notNull(objectMapper, "ObjectMapper is not configured");
-        Validate.notNull(executor, "Executor is not configured");
-        Validate.notNull(fetcher, "RoutingBatchFetcher is not configured");
+        private final CompoundDocsResolverConfig config;
+        private final ObjectMapper objectMapper;
+        private final Executor executor;
+        private CompoundDocsResourceCache cache;
+        private BatchFetcher<DomainSettings.InProcess> inProcessFetcher;
+        private JsonApi4jInstrumentation instrumentation = JsonApi4jInstrumentation.NO_OP;
+        private RoutingBatchFetcher fetcher;
 
-        this.config = config;
-        this.includesChecker = IncludesChecker.from(config);
-        this.fetcher = fetcher;
+        private CompoundDocsResolverBuilder(CompoundDocsResolverConfig config,
+                                            ObjectMapper objectMapper,
+                                            Executor executor) {
+            this.config = config;
+            this.objectMapper = objectMapper;
+            this.executor = executor;
+        }
 
-        this.jsonApiResponseParser = new JsonApiResponseParser(objectMapper);
-        this.jsonApiResponseWriter = new JsonApiResponseWriter(objectMapper);
+        /**
+         * @param cache caches resources fetched over HTTP; {@code null}, the default, fetches them every time
+         */
+        public CompoundDocsResolverBuilder cache(CompoundDocsResourceCache cache) {
+            this.cache = cache;
+            return this;
+        }
 
-        this.executor = executor;
+        /**
+         * @param inProcessFetcher fetches the resource types the app serves itself - those routed with
+         *                         {@link DomainSettings#inProcess(int)}; {@code null}, the default, rejects such routes
+         */
+        public CompoundDocsResolverBuilder inProcessFetcher(BatchFetcher<DomainSettings.InProcess> inProcessFetcher) {
+            this.inProcessFetcher = inProcessFetcher;
+            return this;
+        }
+
+        /**
+         * @param instrumentation observes the includes and every fetch made for them, and carries its context to the
+         *                        threads and services fetches reach; {@code null} or the default observes nothing
+         */
+        public CompoundDocsResolverBuilder instrumentation(JsonApi4jInstrumentation instrumentation) {
+            this.instrumentation = instrumentation == null ? JsonApi4jInstrumentation.NO_OP : instrumentation;
+            return this;
+        }
+
+        /**
+         * Replaces the fetcher composed from the parts above - for tests.
+         */
+        CompoundDocsResolverBuilder fetcher(RoutingBatchFetcher fetcher) {
+            this.fetcher = fetcher;
+            return this;
+        }
+
+        public CompoundDocsResolver build() {
+            return new CompoundDocsResolver(this);
+        }
+
     }
 
     /**
@@ -127,16 +192,20 @@ public class CompoundDocsResolver {
         if (!compoundDocsRequest.isProcessable()) {
             return new CompoundDocsResult(originalJsonApiResponse, null);
         }
-        CheckedIncludes includes = includesChecker.check(compoundDocsRequest);
-        String relationshipName = compoundDocsRequest.getRelationshipNameFromRequestUri();
-        ParseResult parseResult = relationshipName == null
-                ? jsonApiResponseParser.parsePrimaryResourceDoc(originalJsonApiResponse)
-                : jsonApiResponseParser.parseRelationshipDoc(originalJsonApiResponse, relationshipName);
-        return new Resolution(compoundDocsRequest, domainSettingsResolver).resolve(
-                originalJsonApiResponse,
-                parseResult,
-                includes
-        );
+        return observer.includes(new IncludesObservationPayload(compoundDocsRequest.getIncludes()))
+                .call(() -> {
+                    CheckedIncludes includes = includesChecker.check(compoundDocsRequest);
+                    String relationshipName = compoundDocsRequest.getRelationshipNameFromRequestUri();
+                    ParseResult parseResult = relationshipName == null
+                            ? jsonApiResponseParser.parsePrimaryResourceDoc(originalJsonApiResponse)
+                            : jsonApiResponseParser.parseRelationshipDoc(originalJsonApiResponse, relationshipName);
+                    return new Resolution(compoundDocsRequest, domainSettingsResolver).resolve(
+                            originalJsonApiResponse,
+                            parseResult,
+                            includes
+                    );
+                })
+                .run();
     }
 
     /**
@@ -383,15 +452,23 @@ public class CompoundDocsResolver {
                 return CompletableFuture.completedFuture(FetchResult.skipped());
             }
             BatchFetch<DomainSettings> batch = new BatchFetch<>(domainSettings.get(), resourceType, ids, includes, deadline);
+            IncludeTransport transport = domainSettings.get() instanceof DomainSettings.InProcess
+                    ? IncludeTransport.IN_PROCESS
+                    : IncludeTransport.HTTP;
             log.debug("Queued batch fetch for type '{}', ids: {}, includes: {}", resourceType, ids, includes);
             long queuedAt = System.nanoTime();
-            return CompletableFuture.supplyAsync(() -> {
+            ThreadContext threadContext = ThreadContext.capture(instrumentation);
+            return CompletableFuture.supplyAsync(threadContext.wrap(() -> {
                 try {
-                    return fetcher.fetch(batch, request);
+                    return observer
+                            .includeFetch(new IncludeFetchObservationPayload(resourceType, ids.size(), transport))
+                            .call(() -> fetcher.fetch(batch, request))
+                            .reportingResultCount(result -> result.resources() == null ? 0 : result.resources().size())
+                            .run();
                 } finally {
                     fetchNanos.merge(resourceType, System.nanoTime() - queuedAt, Long::sum);
                 }
-            }, executor);
+            }), executor);
         }
 
         /**

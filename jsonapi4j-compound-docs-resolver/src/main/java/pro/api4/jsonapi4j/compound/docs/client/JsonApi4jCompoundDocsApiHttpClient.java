@@ -1,8 +1,13 @@
 package pro.api4.jsonapi4j.compound.docs.client;
 
+import pro.api4.jsonapi4j.operation.OperationType.Method;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import pro.api4.jsonapi4j.compound.docs.CompoundDocsRequest;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.propagation.OutgoingHeaders;
+import pro.api4.jsonapi4j.instrumentation.payload.OutgoingRequestObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
 import pro.api4.jsonapi4j.compound.docs.DomainSettings;
 import pro.api4.jsonapi4j.compound.docs.config.CompoundDocsResolverConfig;
 import pro.api4.jsonapi4j.compound.docs.config.ErrorStrategy;
@@ -106,8 +111,21 @@ public class JsonApi4jCompoundDocsApiHttpClient implements BatchFetcher<DomainSe
      */
     private volatile HttpClient client;
 
+    private final StageObserver observer;
+
     public JsonApi4jCompoundDocsApiHttpClient(ObjectMapper objectMapper,
                                               CompoundDocsResolverConfig config) {
+        this(objectMapper, config, JsonApi4jInstrumentation.NO_OP);
+    }
+
+    /**
+     * @param instrumentation observes every request - see {@link OutgoingRequestObservationPayload} - and may add the
+     *                        headers that carry its context, a trace context, to it
+     */
+    public JsonApi4jCompoundDocsApiHttpClient(ObjectMapper objectMapper,
+                                              CompoundDocsResolverConfig config,
+                                              JsonApi4jInstrumentation instrumentation) {
+        this.observer = StageObserver.of(instrumentation);
         this.objectMapper = objectMapper;
         this.responseParser = new JsonApiResponseParser(objectMapper);
         this.config = config;
@@ -186,8 +204,18 @@ public class JsonApi4jCompoundDocsApiHttpClient implements BatchFetcher<DomainSe
             requestBuilder.header(ACCEPT.getName(), JsonApiMediaType.MEDIA_TYPE);
             requestBuilder.header(X_DISABLE_COMPOUND_DOCS.getName(), String.valueOf(true));
 
-            HttpRequest request = requestBuilder.uri(URI.create(uri)).GET().build();
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            URI requestUri = URI.create(uri);
+            OutgoingHeaders headers = (name, value) -> setInstrumentationHeader(requestBuilder, name, value);
+            HttpResponse<String> response = observer
+                    .outgoingRequest(
+                            new OutgoingRequestObservationPayload(Method.GET, requestUri, batch.resourceType(), headers)
+                    )
+                    .call(() -> client().send(
+                            requestBuilder.uri(requestUri).GET().build(),
+                            HttpResponse.BodyHandlers.ofString()
+                    ))
+                    .reportingStatusCode(HttpResponse::statusCode)
+                    .run();
             if (response.statusCode() == 400) {
                 checkRejectedIncludes(batch, response.body());
             }
@@ -223,6 +251,18 @@ public class JsonApi4jCompoundDocsApiHttpClient implements BatchFetcher<DomainSe
         if (!rejected.isEmpty()) {
             throw new RejectedIncludesException(batch.resourceType(), rejected);
         }
+    }
+
+    /**
+     * Instrumentations follow the rules propagated headers do: a header the framework controls itself is not theirs
+     * to set.
+     */
+    private static void setInstrumentationHeader(HttpRequest.Builder requestBuilder, String name, String value) {
+        if (!isPropagatable(name)) {
+            log.warn("Ignoring header '{}' set by an instrumentation: the framework controls it itself", name);
+            return;
+        }
+        requestBuilder.setHeader(name, value);
     }
 
     /**

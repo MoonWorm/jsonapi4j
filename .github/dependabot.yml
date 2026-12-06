@@ -48,6 +48,11 @@ updates:
       # providers were found" and falls back to a NOP logger, so the application silently stops logging.
       # Staying on 1.7 also keeps the fluent 2.x API (atInfo(), atLevel()) a compile error here.
       - dependency-name: "org.slf4j:slf4j-api"          # floor 1.7.32
+      # opentelemetry-api is compile-scope in jsonapi4j-otel-plugin, so its version ships in the published pom like
+      # slf4j-api above. The plugin compiles against it, while the Quarkus 3.20 BOM pins the runtime to 1.44.1 and
+      # the Spring Boot BOMs to their own 1.4x. A bump would let the plugin use an API those hosts don't have, and
+      # nothing fails until a request hits it. Move it by hand, after checking the lowest version a host BOM ships.
+      - dependency-name: "io.opentelemetry:*"           # opentelemetry.version - runs on 1.44.1 (Quarkus 3.20)
       # springdoc tracks the Spring Boot version of the sample app, not semver, so every update to it is a
       # decision about the sample app's Boot version rather than a library bump. Each springdoc release is built
       # on one Boot release - 2.8.8 on Boot 3.4.5, 2.9.1 on Boot 3.5.16 - and the mismatch does not degrade

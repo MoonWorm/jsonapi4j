@@ -119,13 +119,11 @@ public class CompoundDocsFilter implements Filter {
                     .getServletContext()
                     .getAttribute(COMPOUND_DOCS_PLUGIN_CACHE_ATT_NAME);
 
-            resolver = new CompoundDocsResolver(
-                    config,
-                    objectMapper,
-                    jsonApi4j.getExecutor(),
-                    cache,
-                    new InProcessBatchFetcher(jsonApi4j, objectMapper, config.getPropagation())
-            );
+            resolver = CompoundDocsResolver.builder(config, objectMapper, jsonApi4j.getExecutor())
+                    .cache(cache)
+                    .inProcessFetcher(new InProcessBatchFetcher(jsonApi4j, objectMapper, config.getPropagation()))
+                    .instrumentation(jsonApi4j.getPluginRegistry().getInstrumentation())
+                    .build();
             log.debug("{} has been successfully composed", CompoundDocsResolver.class.getSimpleName());
             this.serverTiming = ServerTiming.of(jsonApi4j.getProperties().diagnostics().serverTiming().enabled());
 

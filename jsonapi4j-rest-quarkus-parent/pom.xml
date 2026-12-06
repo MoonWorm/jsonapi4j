@@ -133,6 +133,11 @@
                 <artifactId>jsonapi4j-cd-plugin</artifactId>
                 <version>${revision}</version>
             </dependency>
+            <dependency>
+                <groupId>pro.api4</groupId>
+                <artifactId>jsonapi4j-otel-plugin</artifactId>
+                <version>${revision}</version>
+            </dependency>
 
         </dependencies>
     </dependencyManagement>

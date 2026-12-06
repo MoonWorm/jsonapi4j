@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pro.api4.jsonapi4j.instrumentation.payload.DataRetrievalObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.StageObservation;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.model.document.LinksObject;
 import pro.api4.jsonapi4j.model.document.data.ToOneRelationshipDoc;
@@ -12,6 +15,8 @@ import pro.api4.jsonapi4j.processor.IdAndType;
 import pro.api4.jsonapi4j.processor.single.SingleDataItemSupplier;
 import pro.api4.jsonapi4j.processor.single.relationship.ToOneRelationshipProcessor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,6 +164,58 @@ class ToOneRelationshipProcessorTests {
     }
 
     // --- Inner types ---
+
+    // --- Already retrieved data ---
+
+    @Test
+    void data_alreadyRetrieved_producesResourceIdentifierObject() {
+        ToOneRelationshipDoc result = new ToOneRelationshipProcessor()
+                .forRequest(REQUEST_ID)
+                .data(new CountryDto(COUNTRY_ID, "Norway"))
+                .resourceTypeAndIdSupplier(dto -> new IdAndType(dto.getId(), COUNTRIES))
+                .toToOneRelationshipDoc();
+
+        assertThat(result.getData().getId()).isEqualTo(COUNTRY_ID);
+    }
+
+    @Test
+    void data_alreadyRetrieved_observesNoDataRetrieval() {
+        List<String> stages = new ArrayList<>();
+
+        new ToOneRelationshipProcessor()
+                .forRequest(REQUEST_ID)
+                .instrumentation(recording(stages))
+                .data(new CountryDto(COUNTRY_ID, "Norway"))
+                .resourceTypeAndIdSupplier(dto -> new IdAndType(dto.getId(), COUNTRIES))
+                .toToOneRelationshipDoc();
+
+        assertThat(stages).isEmpty();
+    }
+
+    @Test
+    void dataSupplier_instrumented_observesTheDataRetrieval() {
+        List<String> stages = new ArrayList<>();
+        when(ds.get(REQUEST_ID)).thenReturn(new CountryDto(COUNTRY_ID, "Norway"));
+
+        new ToOneRelationshipProcessor()
+                .forRequest(REQUEST_ID)
+                .instrumentation(recording(stages))
+                .dataSupplier(ds)
+                .resourceTypeAndIdSupplier(dto -> new IdAndType(dto.getId(), COUNTRIES))
+                .toToOneRelationshipDoc();
+
+        assertThat(stages).containsExactly("data-retrieval");
+    }
+
+    private static JsonApi4jInstrumentation recording(List<String> stages) {
+        return new JsonApi4jInstrumentation() {
+            @Override
+            public StageObservation beginDataRetrieval(DataRetrievalObservationPayload stage) {
+                stages.add("data-retrieval");
+                return StageObservation.NO_OP;
+            }
+        };
+    }
 
     @Data
     private static class CountryDto {

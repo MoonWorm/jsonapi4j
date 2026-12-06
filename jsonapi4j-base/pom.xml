@@ -112,6 +112,13 @@
             <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- an SLF4J provider with a working MDC, which ThreadContext carries across threads -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>1.5.34</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

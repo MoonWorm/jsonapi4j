@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pro.api4.jsonapi4j.operation.OperationMeta;
+import pro.api4.jsonapi4j.operation.OperationType;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.model.document.LinksObject;
 import pro.api4.jsonapi4j.model.document.data.MultipleResourcesDoc;
@@ -21,6 +23,7 @@ import pro.api4.jsonapi4j.response.PaginationAwareResponse;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -29,6 +32,11 @@ import static org.mockito.Mockito.*;
 class MultipleResourcesProcessorPluginTests {
 
     private static final ResourceType SILVER = new ResourceType("silver");
+    private static final OperationMeta OPERATION_META = OperationMeta.builder()
+            .resourceType(SILVER)
+            .operationType(OperationType.READ_MULTIPLE_RESOURCES)
+            .pluginInfo(Map.of())
+            .build();
     private static final Dto DTO_1 = new Dto("1", "first");
     private static final Dto DTO_2 = new Dto("2", "second");
     private static final Request REQUEST = new Request();
@@ -186,12 +194,12 @@ class MultipleResourcesProcessorPluginTests {
     private pro.api4.jsonapi4j.processor.multi.resource.MultipleResourcesTerminalStage<Request, Dto, ?> buildProcessor(JsonApi4jPlugin plugin) {
         PluginSettings settings = PluginSettings.builder()
                 .plugin(plugin)
-                .operationMeta(null)
                 .info(new JsonApiPluginInfo(null, null, null))
                 .build();
 
         return new MultipleResourcesProcessor()
                 .forRequest(REQUEST)
+                .operationMeta(OPERATION_META)
                 .plugins(List.of(settings))
                 .dataSupplier(ds)
                 .attributesResolver(dto -> new Attributes(dto.getName()))

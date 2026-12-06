@@ -1,5 +1,6 @@
 package pro.api4.jsonapi4j.plugin.cd.config;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import org.apache.commons.lang3.StringUtils;
 import pro.api4.jsonapi4j.compound.docs.DomainSettings;
 import pro.api4.jsonapi4j.compound.docs.config.Deduplication;
@@ -115,19 +116,19 @@ public interface CompoundDocsProperties extends PluginProperties {
 
     /**
      * @return how resources of {@code resourceType}, one this app serves itself, are fetched: the {@code transport} of
-     * its mapping, otherwise the one of {@code mapping.default}, otherwise {@link Transport#IN_PROCESS}
+     * its mapping, otherwise the one of {@code mapping.default}, otherwise {@link IncludeTransport#IN_PROCESS}
      */
-    default Transport transportOf(String resourceType) {
+    default IncludeTransport transportOf(String resourceType) {
         return transportOf(mappingOf(resourceType))
                 .or(() -> transportOf(mappingOf(DEFAULT_MAPPING_KEY)))
-                .orElse(Transport.IN_PROCESS);
+                .orElse(IncludeTransport.IN_PROCESS);
     }
 
     private Mapping mappingOf(String resourceType) {
         return mapping() == null ? null : mapping().get(resourceType);
     }
 
-    private static Optional<Transport> transportOf(Mapping mapping) {
+    private static Optional<IncludeTransport> transportOf(Mapping mapping) {
         return Optional.ofNullable(mapping).map(Mapping::transport);
     }
 
@@ -268,13 +269,13 @@ public interface CompoundDocsProperties extends PluginProperties {
 
     private void validateTransport(PropertiesValidationResultBuilder builder, String resourceType, Mapping mapping) {
         String transportPath = propertyPath(MAPPING_PROPERTY, resourceType, Mapping.TRANSPORT_PROPERTY);
-        if (mapping.url() != null && mapping.transport() == Transport.IN_PROCESS) {
+        if (mapping.url() != null && mapping.transport() == IncludeTransport.IN_PROCESS) {
             builder.addPropertyError(transportPath, String.format(
                     "a resource type mapped to a '%s' is served by another service, so it is fetched over HTTP",
                     Mapping.URL_PROPERTY
             ));
         }
-        if (mapping.url() == null && mapping.transport() == Transport.HTTP && defaultMapping().isEmpty()) {
+        if (mapping.url() == null && mapping.transport() == IncludeTransport.HTTP && defaultMapping().isEmpty()) {
             builder.addPropertyError(transportPath, String.format(
                     "needs '%s' - this app's own address - to fetch the resource type over HTTP from",
                     propertyPath(MAPPING_PROPERTY, DEFAULT_MAPPING_KEY, Mapping.URL_PROPERTY)
@@ -294,7 +295,7 @@ public interface CompoundDocsProperties extends PluginProperties {
                     mapping.url()
             );
         }
-        if (mapping.transport() == Transport.HTTP && mapping.url() == null) {
+        if (mapping.transport() == IncludeTransport.HTTP && mapping.url() == null) {
             builder.addPropertyError(
                     propertyPath(MAPPING_PROPERTY, DEFAULT_MAPPING_KEY, Mapping.TRANSPORT_PROPERTY),
                     String.format("needs '%s' - this app's own address - to fetch over HTTP from", Mapping.URL_PROPERTY)
@@ -393,7 +394,7 @@ public interface CompoundDocsProperties extends PluginProperties {
          * {@code mapping.default} - see {@link CompoundDocsProperties#transportOf(String)}. On {@code mapping.default}
          * itself: how every resource type the app serves is fetched unless it says otherwise
          */
-        Transport transport();
+        IncludeTransport transport();
 
     }
 

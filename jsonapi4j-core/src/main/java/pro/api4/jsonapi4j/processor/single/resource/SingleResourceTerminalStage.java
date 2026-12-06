@@ -18,7 +18,12 @@ import pro.api4.jsonapi4j.util.ReflectionUtils;
 import pro.api4.jsonapi4j.processor.*;
 import pro.api4.jsonapi4j.processor.single.SingleDataItemSupplier;
 import pro.api4.jsonapi4j.util.CustomCollectors;
+import pro.api4.jsonapi4j.instrumentation.payload.PluginPhaseObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.payload.DataRetrievalObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
 import pro.api4.jsonapi4j.processor.util.DataRetrievalUtil;
+import pro.api4.jsonapi4j.processor.util.RelationshipTasks;
+import pro.api4.jsonapi4j.plugin.VisitorPhase;
 
 import java.util.Comparator;
 import java.util.List;
@@ -33,6 +38,7 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
     private final REQUEST request;
     private final SingleDataItemSupplier<REQUEST, DATA_SOURCE_DTO> dataSupplier;
     private final ResourceProcessorContext processorContext;
+    private final StageObserver observer;
     private final SingleResourceJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext;
     private final SingleResourceJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiMembersResolver;
 
@@ -43,10 +49,15 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
         this.request = request;
         this.dataSupplier = dataSupplier;
         this.processorContext = processorContext;
+        this.observer = StageObserver.of(processorContext.getInstrumentation());
         this.jsonApiContext = jsonApiContext;
         this.jsonApiMembersResolver = new SingleResourceJsonApiMembersResolver<>(
                 jsonApiContext,
-                processorContext.getExecutor()
+                new RelationshipTasks(
+                        processorContext.getExecutor(),
+                        processorContext.getInstrumentation(),
+                        processorContext.getOperationMeta()
+                )
         );
     }
 
@@ -133,9 +144,17 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
         for (PluginSettings plugin : plugins) {
             SingleResourceVisitors visitors = plugin.getPlugin().singleResourceVisitors();
             if (visitors != null) {
-                DataPreRetrievalPhase<?> dataPreRetrievalPhase = visitors.onDataPreRetrieval(
-                        buildCtx(effectiveRequest, plugin, null, null)
-                );
+                SingleResourceVisitorContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> ctx
+                        = buildCtx(effectiveRequest, plugin, null, null);
+                DataPreRetrievalPhase<?> dataPreRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.DATA_PRE_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onDataPreRetrieval(ctx))
+                        .reportingContinuation(DataPreRetrievalPhase::getContinuation)
+                        .run();
                 if (dataPreRetrievalPhase.getContinuation() == DataPreRetrievalPhase.Continuation.MUTATE_REQUEST) {
                     //noinspection unchecked
                     effectiveRequest = ((DataPreRetrievalPhase<REQUEST>) dataPreRetrievalPhase).getResult();
@@ -154,9 +173,17 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
         for (PluginSettings plugin : plugins) {
             SingleResourceVisitors visitors = plugin.getPlugin().singleResourceVisitors();
             if (visitors != null) {
-                DataPostRetrievalPhase<?> dataPostRetrievalPhase = visitors.onDataPostRetrieval(
-                        buildCtx(effectiveRequest, plugin, dataSourceDto, null)
-                );
+                SingleResourceVisitorContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> ctx
+                        = buildCtx(effectiveRequest, plugin, dataSourceDto, null);
+                DataPostRetrievalPhase<?> dataPostRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.DATA_POST_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onDataPostRetrieval(ctx))
+                        .reportingContinuation(DataPostRetrievalPhase::getContinuation)
+                        .run();
                 if (dataPostRetrievalPhase.getContinuation() == DataPostRetrievalPhase.Continuation.MUTATE_REQUEST) {
                     //noinspection unchecked
                     effectiveRequest = ((DataPostRetrievalPhase<REQUEST>) dataPostRetrievalPhase).getResult();
@@ -208,9 +235,17 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
         for (PluginSettings plugin : plugins) {
             SingleResourceVisitors visitors = plugin.getPlugin().singleResourceVisitors();
             if (visitors != null) {
-                RelationshipsPreRetrievalPhase<?> relationshipsPreRetrievalPhase = visitors.onRelationshipsPreRetrieval(
-                        buildCtx(effectiveRequest, plugin, dataSourceDto, doc)
-                );
+                SingleResourceVisitorContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> ctx
+                        = buildCtx(effectiveRequest, plugin, dataSourceDto, doc);
+                RelationshipsPreRetrievalPhase<?> relationshipsPreRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.RELATIONSHIPS_PRE_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onRelationshipsPreRetrieval(ctx))
+                        .reportingContinuation(RelationshipsPreRetrievalPhase::getContinuation)
+                        .run();
                 if (relationshipsPreRetrievalPhase.getContinuation() == RelationshipsPreRetrievalPhase.Continuation.MUTATE_DOC) {
                     //noinspection unchecked
                     doc = ((RelationshipsPreRetrievalPhase<DOC>) relationshipsPreRetrievalPhase).getResult();
@@ -242,9 +277,17 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
         for (PluginSettings plugin : plugins) {
             SingleResourceVisitors visitors = plugin.getPlugin().singleResourceVisitors();
             if (visitors != null) {
-                RelationshipsPostRetrievalPhase<?> relationshipsPostRetrievalPhase = visitors.onRelationshipsPostRetrieval(
-                        buildCtx(effectiveRequest, plugin, dataSourceDto, doc)
-                );
+                SingleResourceVisitorContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> ctx
+                        = buildCtx(effectiveRequest, plugin, dataSourceDto, doc);
+                RelationshipsPostRetrievalPhase<?> relationshipsPostRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.RELATIONSHIPS_POST_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onRelationshipsPostRetrieval(ctx))
+                        .reportingContinuation(RelationshipsPostRetrievalPhase::getContinuation)
+                        .run();
                 if (relationshipsPostRetrievalPhase.getContinuation() == RelationshipsPostRetrievalPhase.Continuation.MUTATE_DOC) {
                     //noinspection unchecked
                     doc = ((RelationshipsPostRetrievalPhase<DOC>) relationshipsPostRetrievalPhase).getResult();
@@ -265,7 +308,7 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
             DATA_SOURCE_DTO dataSourceDto, SingleResourceDoc<?> doc) {
         return SingleResourceVisitorContext.<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES>builder()
                 .request(request)
-                .operationMeta(plugin.getOperationMeta())
+                .operationMeta(processorContext.getOperationMeta())
                 .pluginInfo(plugin.getInfo())
                 .jsonApiContext(jsonApiContext)
                 .dataSourceDto(dataSourceDto)
@@ -274,7 +317,10 @@ public class SingleResourceTerminalStage<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> {
     }
 
     private DATA_SOURCE_DTO retrieveData(REQUEST req) {
-        return DataRetrievalUtil.retrieveDataNullable(() -> dataSupplier.get(req));
+        return observer.dataRetrieval(new DataRetrievalObservationPayload(processorContext.getOperationMeta()))
+                .call(() -> DataRetrievalUtil.retrieveDataNullable(() -> dataSupplier.get(req)))
+                .reportingResultCount(dto -> 1)
+                .run();
     }
 
 }

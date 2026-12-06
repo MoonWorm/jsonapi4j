@@ -1,5 +1,6 @@
 package pro.api4.jsonapi4j.springboot.autoconfiguration.cd;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -13,7 +14,6 @@ import pro.api4.jsonapi4j.compound.docs.DomainSettings;
 import pro.api4.jsonapi4j.compound.docs.DomainSettingsResolver;
 import pro.api4.jsonapi4j.compound.docs.config.Deduplication;
 import pro.api4.jsonapi4j.plugin.cd.config.CompoundDocsProperties;
-import pro.api4.jsonapi4j.plugin.cd.config.Transport;
 
 import java.net.URI;
 
@@ -102,8 +102,8 @@ class SpringJsonApi4jCompoundDocsConfigTests {
                 )
                 .run(context -> {
                     CompoundDocsProperties cdProperties = context.getBean(CompoundDocsProperties.class);
-                    assertThat(cdProperties.transportOf("countries")).isEqualTo(Transport.HTTP);
-                    assertThat(cdProperties.transportOf("users")).isEqualTo(Transport.IN_PROCESS);
+                    assertThat(cdProperties.transportOf("countries")).isEqualTo(IncludeTransport.HTTP);
+                    assertThat(cdProperties.transportOf("users")).isEqualTo(IncludeTransport.IN_PROCESS);
                 });
     }
 

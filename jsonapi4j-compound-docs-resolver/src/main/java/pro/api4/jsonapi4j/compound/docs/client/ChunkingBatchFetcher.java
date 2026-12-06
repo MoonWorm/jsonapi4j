@@ -3,6 +3,8 @@ package pro.api4.jsonapi4j.compound.docs.client;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Validate;
 import pro.api4.jsonapi4j.compound.docs.CompoundDocsRequest;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.propagation.ThreadContext;
 import pro.api4.jsonapi4j.compound.docs.DomainSettings;
 import pro.api4.jsonapi4j.compound.docs.json.ParsedResource;
 import pro.api4.jsonapi4j.http.cache.CacheControlAggregator;
@@ -27,10 +29,20 @@ public class ChunkingBatchFetcher<R extends DomainSettings> implements BatchFetc
 
     private final BatchFetcher<R> delegate;
     private final Executor executor;
+    private final JsonApi4jInstrumentation instrumentation;
 
     public ChunkingBatchFetcher(BatchFetcher<R> delegate, Executor executor) {
+        this(delegate, executor, JsonApi4jInstrumentation.NO_OP);
+    }
+
+    /**
+     * @param instrumentation whose context the chunks fetched in parallel are run with, along with the rest of the
+     *                        {@link ThreadContext} of the caller
+     */
+    public ChunkingBatchFetcher(BatchFetcher<R> delegate, Executor executor, JsonApi4jInstrumentation instrumentation) {
         this.delegate = Validate.notNull(delegate, "delegate must not be null");
         this.executor = Validate.notNull(executor, "executor must not be null");
+        this.instrumentation = instrumentation == null ? JsonApi4jInstrumentation.NO_OP : instrumentation;
     }
 
     /**
@@ -53,7 +65,8 @@ public class ChunkingBatchFetcher<R extends DomainSettings> implements BatchFetc
 
         List<CompletableFuture<FetchResult>> futures = chunks.stream()
                 .map(chunk -> CompletableFuture.supplyAsync(
-                        () -> delegate.fetch(batch.withIds(chunk), originalRequest),
+                        ThreadContext.capture(instrumentation)
+                                .wrap(() -> delegate.fetch(batch.withIds(chunk), originalRequest)),
                         executor
                 ))
                 .toList();

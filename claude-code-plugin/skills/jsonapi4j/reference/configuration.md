@@ -60,6 +60,12 @@ jsonapi4j:
     enabled: true
     requestedFieldsDontExistMode: SPARSE_ALL_FIELDS   # or RETURN_ALL_FIELDS
 
+  otel:                         # OpenTelemetry spans + duration histograms per pipeline stage
+    enabled: true
+    tracesEnabled: true
+    metricsEnabled: true
+    pluginPhasesEnabled: false      # one span per plugin per phase - noisy, turn on to find a slow plugin
+
   oas:                          # OpenAPI generation
     enabled: true
     oasRootPath: /jsonapi/oas       # must differ from rootPath; ?format=json|yaml

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pro.api4.jsonapi4j.operation.OperationMeta;
+import pro.api4.jsonapi4j.operation.OperationType;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.model.document.LinksObject;
 import pro.api4.jsonapi4j.model.document.data.ResourceObject;
@@ -19,14 +21,21 @@ import pro.api4.jsonapi4j.processor.single.resource.SingleResourceProcessor;
 import pro.api4.jsonapi4j.request.IncludeAwareRequest;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SingleResourceProcessorPluginTests {
 
     private static final ResourceType SILVER = new ResourceType("silver");
+    private static final OperationMeta OPERATION_META = OperationMeta.builder()
+            .resourceType(SILVER)
+            .operationType(OperationType.READ_RESOURCE_BY_ID)
+            .pluginInfo(Map.of())
+            .build();
     private static final String ID = "1";
     private static final String NAME = "test";
     private static final Dto DTO = new Dto(ID, NAME);
@@ -184,17 +193,32 @@ class SingleResourceProcessorPluginTests {
         assertThat(result.getMeta()).isEqualTo("mutated-meta");
     }
 
+    @Test
+    void dataSupplier_pluginsWithoutOperationMeta_failsBeforeAnythingRuns() {
+        PluginSettings settings = PluginSettings.builder()
+                .plugin(doNothingPlugin())
+                .info(new JsonApiPluginInfo(null, null, null))
+                .build();
+
+        assertThatThrownBy(() -> new SingleResourceProcessor()
+                .forRequest(REQUEST)
+                .plugins(List.of(settings))
+                .dataSupplier(ds)
+        ).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(ds);
+    }
+
     // --- Helpers ---
 
     private pro.api4.jsonapi4j.processor.single.resource.SingleResourceTerminalStage<Request, Dto, ?> buildProcessor(JsonApi4jPlugin plugin) {
         PluginSettings settings = PluginSettings.builder()
                 .plugin(plugin)
-                .operationMeta(null)
                 .info(new JsonApiPluginInfo(null, null, null))
                 .build();
 
         return new SingleResourceProcessor()
                 .forRequest(REQUEST)
+                .operationMeta(OPERATION_META)
                 .plugins(List.of(settings))
                 .dataSupplier(ds)
                 .attributesResolver(dto -> new Attributes(dto.getName()))

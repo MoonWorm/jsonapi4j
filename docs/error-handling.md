@@ -46,7 +46,8 @@ WARN  ErrorsDocResponseWriter - 404 code. Error id(s): a1b2c3d4-e5f6-7890-abcd-e
 ```
 
 To get from that line to every other log line of the same request, include your tracing ids (e.g. Micrometer or
-OpenTelemetry `traceId`) in the log pattern. The error line then carries both ids.
+OpenTelemetry `traceId`) in the log pattern. The error line then carries both ids. The logging `MDC` is carried to
+the threads that resolve relationships and includes, so their log lines carry the same ids.
 
 ## Error Response Structure
 

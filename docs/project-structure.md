@@ -20,6 +20,7 @@ Each module is published as a separate artifact in Maven Central.
 - [jsonapi4j-ac-plugin](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-ac-plugin) — **Access Control** — fine-grained, annotation-driven authorization with per-field anonymization based on authentication, entitlements, OAuth2 scopes, resource ownership, and custom policies.
 - [jsonapi4j-cd-plugin](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-cd-plugin) — **Compound Documents** — integrates the compound docs resolver into the plugin pipeline, enabling `include` query parameter support.
 - [jsonapi4j-sf-plugin](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-sf-plugin) — **Sparse Fieldsets** — supports `fields[TYPE]=field1,field2` to return only requested attributes per resource type.
+- [jsonapi4j-otel-plugin](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-otel-plugin) — **OpenTelemetry** — records each stage of request processing as spans and duration metrics.
 - [jsonapi4j-oas-plugin](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-oas-plugin) — **OpenAPI Specification** — automatically generates an OpenAPI spec from registered resources, relationships, and operations.
 - [jsonapi4j-all-plugins](https://github.com/MoonWorm/jsonapi4j/tree/main/jsonapi4j-plugins/jsonapi4j-all-plugins) — convenience aggregator that includes all plugins as a single dependency.
 
@@ -45,6 +46,7 @@ plugins (optional, depend on jsonapi4j-base or jsonapi4j-rest)
     ├── jsonapi4j-cd-plugin
     ├── jsonapi4j-sf-plugin
     ├── jsonapi4j-oas-plugin
+    ├── jsonapi4j-otel-plugin
     └── jsonapi4j-all-plugins (aggregator)
 ```
 

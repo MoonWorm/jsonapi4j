@@ -67,6 +67,8 @@ docs:
         url: /oas-example/
       - title: "Compound Documents Plugin"
         url: /compound-docs-plugin/
+      - title: "OpenTelemetry Plugin"
+        url: /opentelemetry-plugin/
       - title: "Writing a Custom Plugin"
         url: /writing-a-custom-plugin/
   - title: "Advanced"

@@ -1,12 +1,12 @@
 package pro.api4.jsonapi4j.plugin.cd;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import pro.api4.jsonapi4j.compound.docs.DefaultDomainSettingsResolver;
 import pro.api4.jsonapi4j.compound.docs.DomainSettings;
 import pro.api4.jsonapi4j.compound.docs.exception.DomainResolutionException;
 import pro.api4.jsonapi4j.plugin.cd.config.DefaultCompoundDocsProperties;
-import pro.api4.jsonapi4j.plugin.cd.config.Transport;
 
 import java.net.URI;
 import java.util.Map;
@@ -62,7 +62,7 @@ class SelfFallbackRoutingTests {
 
         @Test
         void resolveDomainSettings_defaultTransportHttp_isFetchedOverHttpFromDefaultUrlWithCredentials() {
-            cdProperties.setMapping(Map.of("default", transportMapping(APP_URL.toString(), Transport.HTTP)));
+            cdProperties.setMapping(Map.of("default", transportMapping(APP_URL.toString(), IncludeTransport.HTTP)));
             SelfFallbackRouting sut = new SelfFallbackRouting(COUNTRIES_ONLY, cdProperties);
 
             assertThat(sut.resolveDomainSettings("users"))
@@ -72,8 +72,8 @@ class SelfFallbackRoutingTests {
         @Test
         void resolveDomainSettings_typeInProcessUnderDefaultHttp_isFetchedInProcess() {
             cdProperties.setMapping(Map.of(
-                    "default", transportMapping(APP_URL.toString(), Transport.HTTP),
-                    "users", transportMapping(null, Transport.IN_PROCESS)
+                    "default", transportMapping(APP_URL.toString(), IncludeTransport.HTTP),
+                    "users", transportMapping(null, IncludeTransport.IN_PROCESS)
             ));
             SelfFallbackRouting sut = new SelfFallbackRouting(COUNTRIES_ONLY, cdProperties);
 
@@ -85,7 +85,7 @@ class SelfFallbackRoutingTests {
 
         @Test
         void resolveDomainSettings_typeHttpWithoutDefaultUrl_throwsDomainResolution() {
-            cdProperties.setMapping(Map.of("users", transportMapping(null, Transport.HTTP)));
+            cdProperties.setMapping(Map.of("users", transportMapping(null, IncludeTransport.HTTP)));
             SelfFallbackRouting sut = new SelfFallbackRouting(COUNTRIES_ONLY, cdProperties);
 
             assertThatThrownBy(() -> sut.resolveDomainSettings("users"))
@@ -121,7 +121,7 @@ class SelfFallbackRoutingTests {
         return new DefaultCompoundDocsProperties.DefaultMapping(url, maxBatchSize, false);
     }
 
-    private static DefaultCompoundDocsProperties.DefaultMapping transportMapping(String url, Transport transport) {
+    private static DefaultCompoundDocsProperties.DefaultMapping transportMapping(String url, IncludeTransport transport) {
         return new DefaultCompoundDocsProperties.DefaultMapping(url, null, false, transport);
     }
 

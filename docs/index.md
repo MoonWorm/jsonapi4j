@@ -17,7 +17,7 @@ excerpt: "Define your domain — the framework handles the rest."
 
 feature_row_main:
   - title: "JSON:API Compliant"
-    excerpt: "Purpose-built around the [JSON:API specification](https://jsonapi.org) — predictable request/response format and processing rules."
+    excerpt: "Purpose-built around the [JSON:API specification](https://jsonapi.org) and listed among its [server implementations](https://jsonapi.org/implementations/#server-libraries-java) — predictable request/response format and processing rules."
   - title: "Auto-Generated OpenAPI"
     excerpt: "Always-in-sync API documentation derived from the same metadata used at runtime via the [OpenAPI plugin](/openapi-plugin/). Powerful customization capabilities. Exposed as JSON or YAML via a dedicated endpoint."  
   - title: "Framework Agnostic"
@@ -25,7 +25,7 @@ feature_row_main:
   
 feature_row_advanced:
   - title: "Pluggable Architecture"
-    excerpt: "Hook into the request pipeline with the visitor-based [Plugin System](/plugins/). Ships with [Access Control](/access-control-plugin/), [Sparse Fieldsets](/sparse-fieldsets-plugin/), [OpenAPI](/openapi-plugin/), and [Compound Documents](/compound-docs-plugin/) plugins."
+    excerpt: "Hook into the request pipeline with the visitor-based [Plugin System](/plugins/). Ships with [Access Control](/access-control-plugin/), [Sparse Fieldsets](/sparse-fieldsets-plugin/), [OpenAPI](/openapi-plugin/), [Compound Documents](/compound-docs-plugin/), and [OpenTelemetry](/opentelemetry-plugin/) plugins."
   - title: "Compound Documents"
     excerpt: "Multi-level [`include`](/compound-docs/) queries with parallel batch resolution, built-in caching, and Cache-Control aggregation. Deployable at the application or API Gateway level via the [Compound Documents plugin](/compound-docs-plugin/)."
   - title: "Fine-Grained Access Control"
@@ -104,6 +104,21 @@ feature_row_ai:
   <h3>Request Processing Pipeline</h3>
   <p>Every incoming API request flows through a well-defined <strong>processing pipeline</strong> — from data retrieval through relationship resolution to final document composition. At each stage, registered <a href="/plugins/">plugins</a> can inspect, mutate, or short-circuit the request using the Visitor pattern.</p>
   <img src="/assets/images/request-processing-pipeline.svg" alt="Request Processing Pipeline" style="width: 100%; margin-top: 1em;">
+</div>
+
+<div class="pipeline-band" markdown="0">
+  <h3>Observable End to End</h3>
+  <p>Every stage of that pipeline can be traced and measured. The <a href="/opentelemetry-plugin/">OpenTelemetry plugin</a> records each operation, data retrieval, relationship, include fetch and outgoing call as a span with a duration metric — and keeps the work done in parallel in the request's own trace, across threads and services. Prefer another backend? The same stages are open to any <a href="/writing-a-custom-plugin/#observing-request-processing">instrumentation</a> you plug in.</p>
+  <div class="mermaid">
+flowchart LR
+    http["HTTP server span"] --> op["READ_RESOURCE_BY_ID users"]
+    op --> dr["data retrieval users"]
+    op --> rel1["relationship users.relatives"]
+    op --> rel2["relationship users.placeOfBirth"]
+    http --> inc["includes"]
+    inc --> f1["include fetch countries"]
+    f1 --> req["GET countries<br/>(CLIENT span → next service)"]
+  </div>
 </div>
 
 ## Quick Example

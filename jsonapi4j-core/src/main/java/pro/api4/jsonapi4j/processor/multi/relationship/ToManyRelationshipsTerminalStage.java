@@ -14,7 +14,11 @@ import pro.api4.jsonapi4j.processor.IdAndType;
 import pro.api4.jsonapi4j.plugin.PluginSettings;
 import pro.api4.jsonapi4j.processor.RelationshipProcessorContext;
 import pro.api4.jsonapi4j.processor.multi.MultipleDataItemsSupplier;
+import pro.api4.jsonapi4j.instrumentation.payload.PluginPhaseObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.payload.DataRetrievalObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
 import pro.api4.jsonapi4j.processor.util.DataRetrievalUtil;
+import pro.api4.jsonapi4j.plugin.VisitorPhase;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,6 +30,7 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
     private final REQUEST request;
     private final MultipleDataItemsSupplier<REQUEST, DATA_SOURCE_DTO> dataSupplier;
     private final RelationshipProcessorContext processorContext;
+    private final StageObserver observer;
     private final ToManyRelationshipsJsonApiContext<REQUEST, DATA_SOURCE_DTO> jsonApiContext;
     private final ToManyRelationshipsJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO> jsonApiMembersResolver;
 
@@ -36,6 +41,7 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
         this.request = request;
         this.dataSupplier = dataSupplier;
         this.processorContext = processorContext;
+        this.observer = StageObserver.of(processorContext.getInstrumentation());
         this.jsonApiContext = jsonApiContext;
         this.jsonApiMembersResolver = new ToManyRelationshipsJsonApiMembersResolver<>(
                 jsonApiContext
@@ -56,9 +62,17 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
         for (PluginSettings plugin : plugins) {
             ToManyRelationshipVisitors visitors = plugin.getPlugin().toManyRelationshipVisitors();
             if (visitors != null) {
-                DataPreRetrievalPhase<?> dataPreRetrievalPhase = visitors.onDataPreRetrieval(
-                        buildCtx(effectiveRequest, plugin, null, null)
-                );
+                ToManyRelationshipVisitorContext<REQUEST, DATA_SOURCE_DTO> ctx
+                        = buildCtx(effectiveRequest, plugin, null, null);
+                DataPreRetrievalPhase<?> dataPreRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.DATA_PRE_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onDataPreRetrieval(ctx))
+                        .reportingContinuation(DataPreRetrievalPhase::getContinuation)
+                        .run();
                 if (dataPreRetrievalPhase.getContinuation() == DataPreRetrievalPhase.Continuation.MUTATE_REQUEST) {
                     //noinspection unchecked
                     effectiveRequest = ((DataPreRetrievalPhase<REQUEST>) dataPreRetrievalPhase).getResult();
@@ -120,9 +134,17 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
         for (PluginSettings plugin : plugins) {
             ToManyRelationshipVisitors visitors = plugin.getPlugin().toManyRelationshipVisitors();
             if (visitors != null) {
-                DataPostRetrievalPhase<?> dataPostRetrievalPhase = visitors.onDataPostRetrieval(
-                        buildCtx(effectiveRequest, plugin, paginationAwareResponse, doc)
-                );
+                ToManyRelationshipVisitorContext<REQUEST, DATA_SOURCE_DTO> ctx
+                        = buildCtx(effectiveRequest, plugin, paginationAwareResponse, doc);
+                DataPostRetrievalPhase<?> dataPostRetrievalPhase = observer
+                        .pluginPhase(new PluginPhaseObservationPayload(
+                                processorContext.getOperationMeta(),
+                                plugin.getPlugin().pluginName(),
+                                VisitorPhase.DATA_POST_RETRIEVAL
+                        ))
+                        .call(() -> visitors.onDataPostRetrieval(ctx))
+                        .reportingContinuation(DataPostRetrievalPhase::getContinuation)
+                        .run();
                 if (dataPostRetrievalPhase.getContinuation() == DataPostRetrievalPhase.Continuation.MUTATE_DOC) {
                     //noinspection unchecked
                     doc = ((DataPostRetrievalPhase<DOC>) dataPostRetrievalPhase).getResult();
@@ -146,7 +168,7 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
             PaginationAwareResponse<DATA_SOURCE_DTO> paginationAwareResponse, ToManyRelationshipsDoc doc) {
         return ToManyRelationshipVisitorContext.<REQUEST, DATA_SOURCE_DTO>builder()
                 .request(request)
-                .operationMeta(plugin.getOperationMeta())
+                .operationMeta(processorContext.getOperationMeta())
                 .pluginInfo(plugin.getInfo())
                 .jsonApiContext(jsonApiContext)
                 .paginationAwareResponse(paginationAwareResponse)
@@ -155,7 +177,13 @@ public class ToManyRelationshipsTerminalStage<REQUEST, DATA_SOURCE_DTO> {
     }
 
     private PaginationAwareResponse<DATA_SOURCE_DTO> retrieveData(REQUEST req) {
-        return DataRetrievalUtil.retrieveDataNullable(() -> dataSupplier.get(req));
+        if (processorContext.isDataPreRetrieved()) {
+            return DataRetrievalUtil.retrieveDataNullable(() -> dataSupplier.get(req));
+        }
+        return observer.dataRetrieval(new DataRetrievalObservationPayload(processorContext.getOperationMeta()))
+                .call(() -> DataRetrievalUtil.retrieveDataNullable(() -> dataSupplier.get(req)))
+                .reportingResultCount(response -> response.getItems() == null ? 0 : response.getItems().size())
+                .run();
     }
 
 }

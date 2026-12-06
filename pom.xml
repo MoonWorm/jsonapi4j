@@ -92,6 +92,10 @@
         <!--logging-->
         <slf4j-api.version>2.0.19</slf4j-api.version>
 
+        <!--observability. Compile scope of jsonapi4j-otel-plugin, so this is what a BOM-less consumer gets; the
+            OpenTelemetry API is backwards compatible within 1.x, and a host BOM (Spring Boot, Quarkus) overrides it.-->
+        <opentelemetry.version>1.55.0</opentelemetry.version>
+
         <!--codegen-->
         <lombok.version>1.18.48</lombok.version>
 
@@ -254,6 +258,19 @@
                 <groupId>org.slf4j</groupId>
                 <artifactId>slf4j-api</artifactId>
                 <version>${slf4j-api.version}</version>
+            </dependency>
+
+            <!--OBSERVABILITY-->
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-api</artifactId>
+                <version>${opentelemetry.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-sdk-testing</artifactId>
+                <version>${opentelemetry.version}</version>
+                <scope>test</scope>
             </dependency>
 
             <!--TEST-->

@@ -6,6 +6,8 @@ import pro.api4.jsonapi4j.config.JsonApi4jProperties;
 import pro.api4.jsonapi4j.config.PluginProperties;
 import pro.api4.jsonapi4j.config.PropertiesValidationResult;
 import pro.api4.jsonapi4j.plugin.exception.PluginMisconfigurationException;
+import pro.api4.jsonapi4j.instrumentation.CompositeInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
 import pro.api4.jsonapi4j.util.CustomCollectors;
 
 import java.text.MessageFormat;
@@ -25,12 +27,16 @@ public class PluginRegistry {
     private final List<JsonApi4jPlugin> plugins;
     private final List<JsonApi4jPlugin> activePlugins;
     private final Map<String, JsonApi4jPlugin> pluginsByName;
+    private final JsonApi4jInstrumentation instrumentation;
 
     private PluginRegistry(List<JsonApi4jPlugin> plugins) {
         this.plugins = plugins.stream().sorted(CANONICAL_ORDER).toList();
         this.activePlugins = this.plugins.stream().filter(JsonApi4jPlugin::enabled).toList();
         this.pluginsByName = this.plugins
                 .stream().collect(CustomCollectors.toOrderedMap(JsonApi4jPlugin::pluginName, Function.identity()));
+        this.instrumentation = CompositeInstrumentation.of(
+                this.activePlugins.stream().map(JsonApi4jPlugin::instrumentation).toList()
+        );
     }
 
     public static PluginRegistryBuilder builder() {
@@ -56,6 +62,15 @@ public class PluginRegistry {
      */
     public List<JsonApi4jPlugin> getActivePlugins() {
         return activePlugins;
+    }
+
+    /**
+     * @return the instrumentations of the enabled plugins, composed in canonical order - or
+     * {@link JsonApi4jInstrumentation#NO_OP} when none contributes one, which call sites check for to skip building
+     * stages nobody observes
+     */
+    public JsonApi4jInstrumentation getInstrumentation() {
+        return instrumentation;
     }
 
     private Optional<JsonApi4jPlugin> getByName(String pluginName) {

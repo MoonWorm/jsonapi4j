@@ -5,7 +5,9 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.Validate;
 import pro.api4.jsonapi4j.model.document.data.ToOneRelationshipObject;
+import pro.api4.jsonapi4j.operation.OperationMeta;
 import pro.api4.jsonapi4j.plugin.PluginSettings;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
 import pro.api4.jsonapi4j.processor.exception.DataRetrievalException;
 import pro.api4.jsonapi4j.processor.resolvers.ResourceMetaResolver;
 import pro.api4.jsonapi4j.processor.resolvers.ResourceTypeAndIdResolver;
@@ -13,6 +15,8 @@ import pro.api4.jsonapi4j.processor.resolvers.SingleDataItemDocLinksResolver;
 import pro.api4.jsonapi4j.processor.resolvers.SingleDataItemDocMetaResolver;
 import pro.api4.jsonapi4j.processor.single.relationship.ToOneRelationshipProcessor;
 import pro.api4.jsonapi4j.processor.util.DataRetrievalUtil;
+import pro.api4.jsonapi4j.instrumentation.payload.DataRetrievalObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
 
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +26,8 @@ import java.util.stream.Collectors;
 class BatchToOneRelationshipProcessor {
 
     private List<PluginSettings> plugins = Collections.emptyList();
+    private JsonApi4jInstrumentation instrumentation = JsonApi4jInstrumentation.NO_OP;
+    private OperationMeta operationMeta;
 
     <REQUEST, RESOURCE_DTO, RELATIONSHIP_DTO> BatchToOneRelationshipJsonApiConfigurationStage<REQUEST, RESOURCE_DTO, RELATIONSHIP_DTO> dataSupplier(
             BatchSingleResourcesDataSupplier<REQUEST, RESOURCE_DTO, RELATIONSHIP_DTO> dataSupplier
@@ -36,6 +42,16 @@ class BatchToOneRelationshipProcessor {
             List<PluginSettings> plugins
     ) {
         this.plugins = plugins;
+        return this;
+    }
+
+    public BatchToOneRelationshipProcessor operationMeta(OperationMeta operationMeta) {
+        this.operationMeta = operationMeta;
+        return this;
+    }
+
+    public BatchToOneRelationshipProcessor instrumentation(JsonApi4jInstrumentation instrumentation) {
+        this.instrumentation = instrumentation;
         return this;
     }
 
@@ -107,6 +123,8 @@ class BatchToOneRelationshipProcessor {
         private final BatchSingleResourcesDataSupplier<REQUEST, RESOURCE_DTO, RELATIONSHIP_DTO> dataSupplier;
 
         private final List<PluginSettings> plugins;
+        private final JsonApi4jInstrumentation instrumentation;
+        private final OperationMeta operationMeta;
 
         private final SingleDataItemDocLinksResolver<REQUEST, RELATIONSHIP_DTO> topLevelLinksResolver;
         private final SingleDataItemDocMetaResolver<REQUEST, RELATIONSHIP_DTO> topLevelMetaResolver;
@@ -121,6 +139,8 @@ class BatchToOneRelationshipProcessor {
             this.dataSupplier = dataSupplier;
 
             this.plugins = processorConfigurations.plugins;
+            this.instrumentation = processorConfigurations.instrumentation;
+            this.operationMeta = processorConfigurations.operationMeta;
 
             this.topLevelLinksResolver = jsonApiConfigurations.topLevelLinksResolver;
             this.topLevelMetaResolver = jsonApiConfigurations.topLevelMetaResolver;
@@ -156,9 +176,13 @@ class BatchToOneRelationshipProcessor {
             // Resolve relationships in batch
             //
             Map<RESOURCE_DTO, RELATIONSHIP_DTO> responseMap =
-                    DataRetrievalUtil.retrieveDataNullable(
-                            () -> dataSupplier.get(originalRequest, resourceDtos)
-                    );
+                    StageObserver.of(instrumentation)
+                            .dataRetrieval(new DataRetrievalObservationPayload(operationMeta))
+                            .call(() -> DataRetrievalUtil.retrieveDataNullable(
+                                    () -> dataSupplier.get(originalRequest, resourceDtos)
+                            ))
+                            .reportingResultCount(Map::size)
+                            .run();
 
             if (MapUtils.isEmpty(responseMap)) {
                 log.debug("Resolve relationships in batch. Empty result. Returning empty map.");
@@ -171,8 +195,10 @@ class BatchToOneRelationshipProcessor {
                             e -> {
                                 return new ToOneRelationshipProcessor()
                                         .forRequest(e.getValue())
+                                        .operationMeta(this.operationMeta)
                                         .plugins(this.plugins)
-                                        .dataSupplier(r -> responseMap.get(e.getKey()))
+                                        .instrumentation(this.instrumentation)
+                                        .data(responseMap.get(e.getKey()))
                                         .topLevelLinksResolver(this.topLevelLinksResolver)
                                         .topLevelMetaResolver(this.topLevelMetaResolver)
                                         .resourceIdentifierMetaResolver(this.resourceMetaResolver)
