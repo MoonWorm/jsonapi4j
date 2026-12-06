@@ -115,6 +115,8 @@ flowchart LR
     op --> dr["data retrieval users"]
     op --> rel1["relationship users.relatives"]
     op --> rel2["relationship users.placeOfBirth"]
+    rel1 --> dr2["data retrieval users.relatives"]
+    rel2 --> dr3["data retrieval users.placeOfBirth"]
     http --> inc["includes"]
     inc --> f1["include fetch countries"]
     f1 --> req["GET countries<br/>(CLIENT span → next service)"]

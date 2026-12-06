@@ -41,10 +41,12 @@ flowchart LR
     op --> rel1["relationship users.relatives"]
     op --> rel2["relationship users.placeOfBirth"]
     rel1 --> dr2["data retrieval users.relatives"]
+    rel2 --> dr3["data retrieval users.placeOfBirth"]
     http --> inc["includes"]
-    inc --> f1["include fetch users"]
-    inc --> f2["include fetch countries"]
+    inc --> f1["include fetch users<br/>(in-process)"]
+    inc --> f2["include fetch countries<br/>(over HTTP)"]
     f1 --> op2["READ_MULTIPLE_RESOURCES users"]
+    op2 --> dr4["data retrieval users"]
     f2 --> req["GET countries<br/>(CLIENT span)"]
 </div>
 
@@ -59,7 +61,7 @@ Each stage's duration is also recorded in a histogram, in seconds. The histogram
 
 | Metric | Attributes |
 |--------|------------|
-| `jsonapi4j.operation.duration` | `jsonapi4j.operation.type`, `jsonapi4j.resource.type`, `jsonapi4j.relationship.name` |
+| `jsonapi4j.operation.duration` | `jsonapi4j.operation.type`, `jsonapi4j.resource.type`, and `jsonapi4j.relationship.name` for relationship operations |
 | `jsonapi4j.data_retrieval.duration` | same as the operation |
 | `jsonapi4j.relationship.duration` | the parent operation's, plus `jsonapi4j.relationship.name`, `jsonapi4j.relationship.batch` |
 | `jsonapi4j.include.fetch.duration` | `jsonapi4j.include.resource_type`, `jsonapi4j.include.transport` (`HTTP` or `IN_PROCESS`) |
@@ -69,13 +71,14 @@ Each stage's duration is also recorded in a histogram, in seconds. The histogram
 
 A failed stage adds `error.type` (the exception class) to both its span and its metric, and marks the span as an
 error. So does an HTTP request answered with a status of 400 or above, with the status code as `error.type`; its span
-also carries `http.response.status_code` and `url.full`. Metric attributes only take values from your domain (resource types, relationship names, plugin names), so the
-number of time series stays bounded. Values that vary per request, such as the include paths or how many ids a fetch
+also carries `http.response.status_code` and `url.full`. Metric attributes only take values from your domain (resource
+types, relationship names, plugin names), so the number of time series stays bounded. Values that vary per request, such as the include paths or how many ids a fetch
 requested, go on the spans only.
 
 **Plugin phases are off by default.** When `pluginPhasesEnabled` is on, each plugin that visits each phase gets its own
-span: access control evaluation, sparse fieldsets, your own plugins. A request runs up to four phases per plugin, so
-turn this on when you suspect a plugin is slow, not as a default.
+span: access control evaluation, sparse fieldsets, your own plugins. Each plugin visits up to four phases per
+operation, and again for every relationship and in-process include fetch, so a request with a few includes can record
+over a hundred spans. Turn this on when you suspect a plugin is slow, not as a default.
 
 ### Available Properties
 
