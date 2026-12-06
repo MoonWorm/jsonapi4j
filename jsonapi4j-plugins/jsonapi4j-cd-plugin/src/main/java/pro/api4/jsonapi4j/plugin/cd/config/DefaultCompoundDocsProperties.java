@@ -1,5 +1,6 @@
 package pro.api4.jsonapi4j.plugin.cd.config;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -43,7 +44,7 @@ public class DefaultCompoundDocsProperties implements CompoundDocsProperties {
         private String url;
         private Integer maxBatchSize;
         private boolean propagateCredentials = Boolean.parseBoolean(DEFAULT_PROPAGATE_CREDENTIALS);
-        private Transport transport;
+        private IncludeTransport transport;
 
         public DefaultMapping(String url, Integer maxBatchSize, boolean propagateCredentials) {
             this(url, maxBatchSize, propagateCredentials, null);
@@ -65,7 +66,7 @@ public class DefaultCompoundDocsProperties implements CompoundDocsProperties {
         }
 
         @Override
-        public Transport transport() {
+        public IncludeTransport transport() {
             return transport;
         }
     }

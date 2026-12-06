@@ -22,6 +22,7 @@
         <module>jsonapi4j-oas-plugin</module>
         <module>jsonapi4j-sf-plugin</module>
         <module>jsonapi4j-cd-plugin</module>
+        <module>jsonapi4j-otel-plugin</module>
         <module>jsonapi4j-all-plugins</module>
     </modules>
 

@@ -92,3 +92,6 @@ The pipeline is designed to be extended without modifying core logic. At four de
 - **Mutate the document** — the pipeline continues with a modified document
 
 For details on how plugins hook into the pipeline, see the [Plugin System](/plugins/) documentation.
+
+Every stage can also be observed without taking part in it - traced, measured or logged - see the
+[OpenTelemetry plugin](/opentelemetry-plugin/), or [observe it yourself](/writing-a-custom-plugin/#observing-request-processing).

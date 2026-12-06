@@ -45,6 +45,8 @@ import pro.api4.jsonapi4j.plugin.JsonApi4jPlugin;
 import pro.api4.jsonapi4j.plugin.PluginRegistry;
 import pro.api4.jsonapi4j.plugin.JsonApiPluginInfo;
 import pro.api4.jsonapi4j.plugin.PluginSettings;
+import pro.api4.jsonapi4j.instrumentation.payload.OperationObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObserver;
 import pro.api4.jsonapi4j.processor.IdAndType;
 import pro.api4.jsonapi4j.processor.IdSupplier;
 import pro.api4.jsonapi4j.processor.multi.MultipleDataItemsSupplier;
@@ -120,11 +122,16 @@ public class JsonApi4j {
 
     public Object execute(JsonApiRequest request) {
         log.info("Executing JSON:API request: type={}, operation={}, relationship={}", request.getTargetResourceType(), request.getOperationType(), request.getTargetRelationshipName());
-        if (request.getTargetRelationshipName() == null) {
-            return executeResourceOperation(request);
-        } else {
-            return executeRelationshipOperations(request);
-        }
+        return StageObserver.of(pluginRegistry.getInstrumentation())
+                .operation(new OperationObservationPayload(
+                        request.getOperationType(),
+                        request.getTargetResourceType(),
+                        request.getTargetRelationshipName()
+                ))
+                .call(() -> request.getTargetRelationshipName() == null
+                        ? executeResourceOperation(request)
+                        : executeRelationshipOperations(request))
+                .run();
     }
 
     public ResourceTypeStepSelected forResourceType(ResourceType resourceType) {
@@ -219,6 +226,7 @@ public class JsonApi4j {
             RelationshipName relationshipName,
             JsonApiRequest relationshipRequest,
             SingleDataItemSupplier<JsonApiRequest, ?> executable,
+            OperationMeta operationMeta,
             List<PluginSettings> pluginSettings
     ) {
         RegisteredRelationship<ToOneRelationship<?>> registeredRelationship
@@ -237,7 +245,9 @@ public class JsonApi4j {
 
         return new ToOneRelationshipProcessor()
                 .forRequest(relationshipRequest)
+                .operationMeta(operationMeta)
                 .plugins(pluginSettings)
+                .instrumentation(pluginRegistry.getInstrumentation())
                 .dataSupplier(executableCasted)
                 .topLevelLinksResolver(getToOneRelationshipObjectLinksResolver(toOneRelationshipCasted, resourceType, relationshipName))
                 .topLevelMetaResolver(toOneRelationshipCasted::resolveRelationshipMeta)
@@ -271,6 +281,7 @@ public class JsonApi4j {
             RelationshipName relationshipName,
             JsonApiRequest relationshipRequest,
             MultipleDataItemsSupplier<JsonApiRequest, ?> executable,
+            OperationMeta operationMeta,
             List<PluginSettings> pluginSettings
     ) {
         RegisteredRelationship<ToManyRelationship<?>> registeredRelationship =
@@ -289,7 +300,9 @@ public class JsonApi4j {
 
         return new ToManyRelationshipsProcessor()
                 .forRequest(relationshipRequest)
+                .operationMeta(operationMeta)
                 .plugins(pluginSettings)
+                .instrumentation(pluginRegistry.getInstrumentation())
                 .dataSupplier(executableCasted)
                 .resourceIdentifierMetaResolver(toManyRelationshipCasted::resolveResourceIdentifierMeta)
                 .topLevelLinksResolver(getToManyRelationshipObjectLinksResolver(toManyRelationshipCasted, resourceType, relationshipName))
@@ -355,7 +368,7 @@ public class JsonApi4j {
                     registeredResource.getPluginInfo().get(plugin.pluginName()),
                     registeredRelationship != null ? registeredRelationship.getPluginInfo().get(plugin.pluginName()) : null
             );
-            result.add(PluginSettings.builder().operationMeta(operationMeta).plugin(plugin).info(info).build());
+            result.add(PluginSettings.builder().plugin(plugin).info(info).build());
         }
         return result;
     }
@@ -399,6 +412,7 @@ public class JsonApi4j {
                     request,
                     resourceConfig,
                     executable::readById,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -427,6 +441,7 @@ public class JsonApi4j {
                     request,
                     resourceConfig,
                     executable::create,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -451,6 +466,7 @@ public class JsonApi4j {
                     request,
                     resourceConfig,
                     executable::update,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -476,6 +492,7 @@ public class JsonApi4j {
                     request,
                     resourceConfig,
                     executable::delete,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -484,12 +501,15 @@ public class JsonApi4j {
                 JsonApiRequest request,
                 Resource<RESOURCE_DTO> resourceConfig,
                 SingleDataItemSupplier<JsonApiRequest, RESOURCE_DTO> dataSupplier,
+                OperationMeta operationMeta,
                 List<PluginSettings> pluginSettings
         ) {
             return new SingleResourceProcessor()
                     .forRequest(request)
                     .concurrentRelationshipResolution(executor)
+                    .operationMeta(operationMeta)
                     .plugins(pluginSettings)
+                    .instrumentation(pluginRegistry.getInstrumentation())
                     .dataSupplier(dataSupplier)
                     .defaultRelationships(getDefaultRelationshipResolvers(resourceConfig::resolveResourceId))
                     .toManyRelationshipResolvers(getToManyRelationshipsResolvers(resourceConfig::resolveResourceId))
@@ -526,6 +546,7 @@ public class JsonApi4j {
                 JsonApiRequest request,
                 Resource<?> resourceConfig,
                 Consumer<JsonApiRequest> executable,
+                OperationMeta operationMeta,
                 List<PluginSettings> pluginSettings
         ) {
             processSingleResource(
@@ -535,6 +556,7 @@ public class JsonApi4j {
                         executable.accept(req);
                         return null;
                     },
+                    operationMeta,
                     pluginSettings
             );
         }
@@ -554,6 +576,7 @@ public class JsonApi4j {
                 return processMultipleResources(
                         request,
                         readAllExecutable::readPage,
+                        registeredReadMultipleOperation.getOperationMeta(),
                         pluginSettings
                 );
             } else if (request.getFilters().size() == 1
@@ -574,6 +597,7 @@ public class JsonApi4j {
                     return processMultipleResources(
                             request,
                             mimickedReadAllExecutable::readPage,
+                            registeredReadByIdOperation.getOperationMeta(),
                             pluginSettings
                     );
                 }
@@ -604,6 +628,7 @@ public class JsonApi4j {
         private <DATA_SOURCE_DTO> MultipleResourcesDoc<?> processMultipleResources(
                 JsonApiRequest request,
                 MultipleDataItemsSupplier<JsonApiRequest, DATA_SOURCE_DTO> dataSupplier,
+                OperationMeta operationMeta,
                 List<PluginSettings> pluginSettings
         ) {
             RegisteredResource<Resource<?>> registeredResource = domainRegistry.getResource(resourceType);
@@ -613,7 +638,9 @@ public class JsonApi4j {
             return new MultipleResourcesProcessor()
                     .forRequest(request)
                     .concurrentRelationshipResolution(executor)
+                    .operationMeta(operationMeta)
                     .plugins(pluginSettings)
+                    .instrumentation(pluginRegistry.getInstrumentation())
                     .dataSupplier(dataSupplier)
                     .defaultRelationships(getDefaultRelationshipResolvers(resourceConfig::resolveResourceId))
                     .toManyRelationshipResolvers(getToManyRelationshipsResolvers(resourceConfig::resolveResourceId))
@@ -742,6 +769,7 @@ public class JsonApi4j {
                     relationshipName,
                     relationshipRequest,
                     dataSupplier,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -809,7 +837,9 @@ public class JsonApi4j {
             );
 
             return new BatchToManyRelationshipsProcessor()
+                    .operationMeta(registeredOperation.getOperationMeta())
                     .plugins(pluginSettings)
+                    .instrumentation(pluginRegistry.getInstrumentation())
                     .dataSupplier(executable::readBatches)
                     .resourceIdentifierMetaResolver(toManyRelationshipCasted::resolveResourceIdentifierMeta)
                     .topLevelLinksResolver(topLevelLinksResolver)
@@ -881,6 +911,7 @@ public class JsonApi4j {
                     relationshipName,
                     relationshipRequest,
                     dataSupplier,
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -945,7 +976,9 @@ public class JsonApi4j {
                     = getToOneRelationshipObjectLinksResolver(toOneRelationshipCasted, resourceType, relationshipName);
 
             return new BatchToOneRelationshipProcessor()
+                    .operationMeta(registeredOperation.getOperationMeta())
                     .plugins(pluginSettings)
+                    .instrumentation(pluginRegistry.getInstrumentation())
                     .dataSupplier(executable::readBatches)
                     .resourceIdentifierMetaResolver(toOneRelationshipCasted::resolveResourceIdentifierMeta)
                     .topLevelLinksResolver(topLevelLinksResolver)
@@ -1041,6 +1074,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1074,6 +1108,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1107,6 +1142,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1140,6 +1176,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1147,6 +1184,7 @@ public class JsonApi4j {
         private void executeCastedNoResponse(
                 JsonApiRequest relationshipRequest,
                 Consumer<JsonApiRequest> executable,
+                OperationMeta operationMeta,
                 List<PluginSettings> pluginSettings
         ) {
             resolveToManyRelationshipsDocCommon(
@@ -1157,6 +1195,7 @@ public class JsonApi4j {
                         executable.accept(req);
                         return null;
                     },
+                    operationMeta,
                     pluginSettings
             );
         }
@@ -1205,6 +1244,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1238,6 +1278,7 @@ public class JsonApi4j {
                             );
                         }
                     },
+                    registeredOperation.getOperationMeta(),
                     pluginSettings
             );
         }
@@ -1245,6 +1286,7 @@ public class JsonApi4j {
         private void executeCastedNoResponse(
                 JsonApiRequest relationshipRequest,
                 Consumer<JsonApiRequest> executable,
+                OperationMeta operationMeta,
                 List<PluginSettings> pluginSettings
         ) {
             resolveToOneRelationshipDocCommon(
@@ -1255,6 +1297,7 @@ public class JsonApi4j {
                         executable.accept(req);
                         return null;
                     },
+                    operationMeta,
                     pluginSettings
             );
         }

@@ -27,6 +27,11 @@ import pro.api4.jsonapi4j.compound.docs.json.JsonApiResponseParser;
 import pro.api4.jsonapi4j.compound.docs.json.JsonApiResponseWriter;
 import pro.api4.jsonapi4j.compound.docs.json.ParsedResource;
 import pro.api4.jsonapi4j.http.cache.CacheControlDirectives;
+import pro.api4.jsonapi4j.instrumentation.propagation.ContextSnapshot;
+import pro.api4.jsonapi4j.instrumentation.payload.IncludeFetchObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.payload.IncludesObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.StageObservation;
 import pro.api4.jsonapi4j.processor.IdAndType;
 
 import java.net.URI;
@@ -106,6 +111,53 @@ public class CompoundDocsResolverTests {
     @AfterEach
     public void tearDown() {
         executorService.shutdownNow();
+    }
+
+    @Nested
+    class Builder {
+
+        private final CompoundDocsResolverConfig config = new CompoundDocsResolverConfig(
+                true, 3, UnsupportedIncludeStrategy.FAIL, 100, ErrorStrategy.FAIL, List.of(), Set.of(),
+                Deduplication.DATA_AND_INCLUDED, 1000, 1000, 0, false, 1
+        );
+
+        @Test
+        public void builder_noConfig_throws() {
+            assertThatThrownBy(() -> CompoundDocsResolver.builder(null, MAPPER, executorService))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessageContaining("CompoundDocsResolverConfig");
+        }
+
+        @Test
+        public void builder_noObjectMapper_throws() {
+            assertThatThrownBy(() -> CompoundDocsResolver.builder(config, null, executorService))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessageContaining("ObjectMapper");
+        }
+
+        @Test
+        public void builder_noExecutor_throws() {
+            assertThatThrownBy(() -> CompoundDocsResolver.builder(config, MAPPER, null))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessageContaining("Executor");
+        }
+
+        @Test
+        public void build_onlyMandatoryParts_resolvesIncludes() throws Exception {
+            CompoundDocsResolver sut = CompoundDocsResolver.builder(config, MAPPER, executorService)
+                    .fetcher(fetcher)
+                    .build();
+            stubDownstream();
+
+            CompoundDocsResult result = sut.resolveCompoundDocs(
+                    primaryDoc(USER_1, Set.of("placeOfBirth")),
+                    request("/users/1", "placeOfBirth"),
+                    ROUTE_ALL
+            );
+
+            assertThat(included(result)).containsExactly(USA);
+        }
+
     }
 
     @Nested
@@ -524,6 +576,106 @@ public class CompoundDocsResolverTests {
     }
 
     @Nested
+    class Instrumentation {
+
+        private static final ThreadLocal<String> CURRENT = new ThreadLocal<>();
+
+        private final List<String> events = Collections.synchronizedList(new ArrayList<>());
+
+        private final JsonApi4jInstrumentation instrumentation = new JsonApi4jInstrumentation() {
+
+            @Override
+            public StageObservation beginIncludes(IncludesObservationPayload stage) {
+                events.add("begin includes " + stage.includes().stream().sorted().toList());
+                CURRENT.set("includes");
+                return observation("includes", CURRENT::remove);
+            }
+
+            @Override
+            public StageObservation beginIncludeFetch(IncludeFetchObservationPayload stage) {
+                events.add(String.format(
+                        "begin fetch %s ids=%d %s in %s",
+                        stage.resourceType(),
+                        stage.idsCount(),
+                        stage.transport(),
+                        CURRENT.get()
+                ));
+                return observation("fetch " + stage.resourceType(), () -> {
+                });
+            }
+
+            @Override
+            public ContextSnapshot captureForAnotherThread() {
+                String captured = CURRENT.get();
+                return () -> {
+                    CURRENT.set(captured);
+                    return CURRENT::remove;
+                };
+            }
+
+            private StageObservation observation(String name, Runnable onClose) {
+                return new StageObservation() {
+                    @Override
+                    public void attribute(String key, Object value) {
+                        events.add(name + " " + key + "=" + value);
+                    }
+
+                    @Override
+                    public void close() {
+                        events.add("close " + name);
+                        onClose.run();
+                    }
+                };
+            }
+        };
+
+        @Test
+        public void resolveCompoundDocs_instrumented_observesTheIncludesAndEachFetchInsideThem() throws Exception {
+            CompoundDocsResolver sut = instrumentedResolver();
+            stubDownstream();
+
+            sut.resolveCompoundDocs(
+                    primaryDoc(USER_1, Set.of("citizenships")),
+                    request("/users/1", "citizenships"),
+                    ROUTE_ALL
+            );
+
+            assertThat(events).containsSubsequence(
+                    "begin includes [citizenships]",
+                    "begin fetch countries ids=2 HTTP in includes",
+                    "fetch countries result.count=2",
+                    "close fetch countries",
+                    "close includes"
+            );
+        }
+
+        @Test
+        public void resolveCompoundDocs_everyIncludeRejectedByPrimaryServer_observesEmptyIncludes() throws Exception {
+            CompoundDocsResolver sut = instrumentedResolver();
+
+            sut.resolveCompoundDocs(
+                    primaryDoc(USER_1, Set.of()),
+                    new CompoundDocsRequest("GET", null, List.of("foo"), Map.of(), Map.of(), "/users/1", Map.of()),
+                    ROUTE_ALL
+            );
+
+            assertThat(events).containsExactly("begin includes []", "close includes");
+        }
+
+        private CompoundDocsResolver instrumentedResolver() {
+            CompoundDocsResolverConfig config = new CompoundDocsResolverConfig(
+                    true, 3, UnsupportedIncludeStrategy.IGNORE, 100, ErrorStrategy.FAIL, List.of(), Set.of(),
+                    Deduplication.DATA_AND_INCLUDED, 1000, 1000, 0, false, 1
+            );
+            return CompoundDocsResolver.builder(config, MAPPER, executorService)
+                    .fetcher(fetcher)
+                    .instrumentation(instrumentation)
+                    .build();
+        }
+
+    }
+
+    @Nested
     class MaxIncludedResources {
 
         @Test
@@ -785,7 +937,7 @@ public class CompoundDocsResolverTests {
                 true, maxHops, unsupportedIncludes, maxIncludedResources, errorStrategy, List.of(), Set.of(), deduplication,
                 1000, 1000, includesTimeoutMs, false, 1
         );
-        return new CompoundDocsResolver(config, MAPPER, executorService, fetcher);
+        return CompoundDocsResolver.builder(config, MAPPER, executorService).fetcher(fetcher).build();
     }
 
     @SuppressWarnings("unchecked")

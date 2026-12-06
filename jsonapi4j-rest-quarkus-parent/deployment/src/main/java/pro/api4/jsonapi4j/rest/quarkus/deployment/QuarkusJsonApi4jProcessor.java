@@ -35,6 +35,8 @@ import pro.api4.jsonapi4j.rest.quarkus.runtime.cd.QuarkusJsonApi4jCompoundDocsSe
 import pro.api4.jsonapi4j.rest.quarkus.runtime.oas.QuarkusJsonApi4jOasPluginBeans;
 import pro.api4.jsonapi4j.rest.quarkus.runtime.oas.QuarkusJsonApi4jOasProperties;
 import pro.api4.jsonapi4j.rest.quarkus.runtime.oas.QuarkusJsonApi4jOasServletContextListener;
+import pro.api4.jsonapi4j.rest.quarkus.runtime.otel.QuarkusJsonApi4jOtelPluginBeans;
+import pro.api4.jsonapi4j.rest.quarkus.runtime.otel.QuarkusJsonApi4jOtelProperties;
 import pro.api4.jsonapi4j.rest.quarkus.runtime.sf.QuarkusJsonApi4jSfPluginBeans;
 import pro.api4.jsonapi4j.rest.quarkus.runtime.sf.QuarkusJsonApi4jSfProperties;
 import pro.api4.jsonapi4j.servlet.JsonApi4jDispatcherServlet;
@@ -79,6 +81,7 @@ class QuarkusJsonApi4jProcessor {
     private static final String JACKSON_BEAN_DESCRIPTION_CLASSNAME = "com.fasterxml.jackson.databind.BeanDescription";
 
     private static final String SF_PLUGIN_CLASSNAME = "pro.api4.jsonapi4j.plugin.sf.JsonApiSparseFieldsetsPlugin";
+    private static final String OTEL_PLUGIN_CLASSNAME = "pro.api4.jsonapi4j.plugin.otel.JsonApiOtelPlugin";
     private static final String CD_SERVLET_INITIALIZER_CLASSNAME = "pro.api4.jsonapi4j.plugin.cd.init.JsonApi4jCompoundDocsServletContainerInitializer";
 
     @BuildStep
@@ -471,7 +474,8 @@ class QuarkusJsonApi4jProcessor {
     AdditionalBeanBuildItem jsonapi4jCdiBeans(QuarkusJsonApi4jOasProperties oasProperties,
                                               QuarkusJsonApi4jAcProperties acProperties,
                                               QuarkusJsonApi4jSfProperties sfProperties,
-                                              QuarkusJsonApi4jCompoundDocsProperties cdProperties) {
+                                              QuarkusJsonApi4jCompoundDocsProperties cdProperties,
+                                              QuarkusJsonApi4jOtelProperties otelProperties) {
         AdditionalBeanBuildItem.Builder builder = AdditionalBeanBuildItem.builder()
                 .setUnremovable()
                 .addBeanClass(QuarkusJsonApi4jDispatcherServletContextListener.class)
@@ -501,6 +505,14 @@ class QuarkusJsonApi4jProcessor {
             builder.addBeanClass(QuarkusJsonApi4jSfPluginBeans.class.getName());
         } else {
             LOG.info("{} plugin is disabled, skipping SF-related CDI beans registration", SF_PLUGIN_CLASSNAME);
+        }
+
+        if (isOtelPluginEnabled(otelProperties)) {
+            LOG.info("{} plugin is enabled, registering OpenTelemetry-related CDI beans", OTEL_PLUGIN_CLASSNAME);
+            builder.addBeanClass(QuarkusJsonApi4jOtelProperties.class.getName());
+            builder.addBeanClass(QuarkusJsonApi4jOtelPluginBeans.class.getName());
+        } else {
+            LOG.info("{} plugin is disabled, skipping OpenTelemetry-related CDI beans registration", OTEL_PLUGIN_CLASSNAME);
         }
 
         if (isCdPluginEnabled(cdProperties)) {
@@ -592,6 +604,12 @@ class QuarkusJsonApi4jProcessor {
         boolean sfPluginClassesPresentInClasspath = isClassPresent(SF_PLUGIN_CLASSNAME);
         boolean enabled = sfProperties.enabled();
         return enabled && sfPluginClassesPresentInClasspath;
+    }
+
+    private static boolean isOtelPluginEnabled(QuarkusJsonApi4jOtelProperties otelProperties) {
+        boolean otelPluginClassesPresentInClasspath = isClassPresent(OTEL_PLUGIN_CLASSNAME);
+        boolean enabled = otelProperties.enabled();
+        return enabled && otelPluginClassesPresentInClasspath;
     }
 
     private static boolean isCdPluginEnabled(QuarkusJsonApi4jCompoundDocsProperties cdProperties) {

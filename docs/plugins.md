@@ -21,7 +21,7 @@ The plugin system is:
 
 ### Built-in Plugins
 
-JsonApi4j ships with four plugins. Each is a separate dependency — add only what you need:
+JsonApi4j ships with five plugins. Each is a separate dependency — add only what you need:
 
 | Plugin | Artifact | Description |
 |--------|----------|-------------|
@@ -29,6 +29,7 @@ JsonApi4j ships with four plugins. Each is a separate dependency — add only wh
 | [OpenAPI](/openapi-plugin/) | `jsonapi4j-oas-plugin` | Auto-generates an OpenAPI specification from your declared domain |
 | [Sparse Fieldsets](/sparse-fieldsets-plugin/) | `jsonapi4j-sf-plugin` | Implements `fields[type]` filtering to return only requested attributes |
 | [Compound Documents](/compound-docs-plugin/) | `jsonapi4j-cd-plugin` | Resolves `include` queries with multi-level relationship chaining and parallel batch fetching |
+| [OpenTelemetry](/opentelemetry-plugin/) | `jsonapi4j-otel-plugin` | Traces and measures every stage of request processing - operations, data retrieval, relationships, includes and plugin phases |
 
 To include all plugins as a single dependency:
 

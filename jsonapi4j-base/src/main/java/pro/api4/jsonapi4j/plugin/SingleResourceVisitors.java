@@ -28,6 +28,13 @@ import pro.api4.jsonapi4j.plugin.context.SingleResourceVisitorContext;
 public interface SingleResourceVisitors {
 
     /**
+     * Visits nothing - every phase continues with {@code DO_NOTHING}. What a plugin that doesn't hook into this
+     * pipeline returns from {@link JsonApi4jPlugin}.
+     */
+    SingleResourceVisitors NO_OP = new SingleResourceVisitors() {
+    };
+
+    /**
      * Called before the primary resource DTO is retrieved from the operation.
      * <p>
      * Can be used to short-circuit the entire pipeline (e.g. return a cached doc) or

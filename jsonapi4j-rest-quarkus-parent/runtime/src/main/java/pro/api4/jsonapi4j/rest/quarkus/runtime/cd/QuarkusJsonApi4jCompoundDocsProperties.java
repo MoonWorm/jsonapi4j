@@ -1,5 +1,6 @@
 package pro.api4.jsonapi4j.rest.quarkus.runtime.cd;
 
+import pro.api4.jsonapi4j.compound.docs.transport.IncludeTransport;
 import io.quarkus.runtime.annotations.ConfigPhase;
 import io.quarkus.runtime.annotations.ConfigRoot;
 import io.smallrye.config.ConfigMapping;
@@ -11,7 +12,6 @@ import pro.api4.jsonapi4j.compound.docs.config.Propagation;
 import pro.api4.jsonapi4j.compound.docs.config.UnsupportedIncludeStrategy;
 import pro.api4.jsonapi4j.plugin.cd.config.CompoundDocsProperties;
 import pro.api4.jsonapi4j.plugin.cd.config.DefaultCompoundDocsProperties;
-import pro.api4.jsonapi4j.plugin.cd.config.Transport;
 
 import java.util.List;
 import java.util.Map;
@@ -162,7 +162,7 @@ public interface QuarkusJsonApi4jCompoundDocsProperties {
         /**
          * How the resource type is fetched when this app serves it: IN_PROCESS, or HTTP from 'mapping.default.url'.
          */
-        Optional<Transport> transport();
+        Optional<IncludeTransport> transport();
     }
 
     default CompoundDocsProperties toCdProperties() {

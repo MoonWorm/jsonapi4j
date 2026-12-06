@@ -4,6 +4,7 @@
 [![codecov](https://codecov.io/gh/moonworm/jsonapi4j/branch/main/graph/badge.svg)](https://codecov.io/gh/moonworm/jsonapi4j)
 [![Issues](https://img.shields.io/github/issues/moonworm/jsonapi4j)](https://github.com/moonworm/jsonapi4j/issues)
 [![License](https://img.shields.io/github/license/moonworm/jsonapi4j)](LICENSE)
+[![JSON:API](https://img.shields.io/badge/JSON%3AAPI-listed%20implementation-blue)](https://jsonapi.org/implementations/#server-libraries-java)
 
 ![Logo](/docs/assets/images/jsonapi4j-logo-medium.png)
 
@@ -14,7 +15,7 @@ A lightweight Java framework for building REST APIs compliant with the [JSON:API
 ## Features
 
 ### 📋 Spec-Compliant by Default
-Full [JSON:API](https://jsonapi.org/) compliance out of the box — resources, relationships, compound documents, pagination, sparse fieldsets, error handling, and links. No shortcuts, no partial implementations.
+Full [JSON:API](https://jsonapi.org/) compliance out of the box — resources, relationships, compound documents, pagination, sparse fieldsets, error handling, and links. No shortcuts, no partial implementations. Listed among the [server implementations](https://jsonapi.org/implementations/#server-libraries-java) on jsonapi.org.
 
 ### 🔌 Works With Your Stack
 First-class support for **Spring Boot**, **Quarkus**, and plain **Jakarta Servlet API**. One dependency, zero configuration — the framework auto-configures itself.
@@ -28,6 +29,7 @@ Extend the [request processing pipeline](https://api4.pro/request-processing-pip
 - **[OpenAPI](https://api4.pro/openapi-plugin/)** — auto-generated spec from your domain model
 - **[Sparse Fieldsets](https://api4.pro/sparse-fieldsets-plugin/)** — `fields[type]` filtering on the server
 - **[Compound Documents](https://api4.pro/compound-docs/)** — multi-level `include` with parallel resolution
+- **[OpenTelemetry](https://api4.pro/opentelemetry-plugin/)** — spans and duration metrics for every stage of a request
 
 ### ⚡ Built for Performance
 Concurrent relationship resolution, parallel compound document fetching, and support for virtual threads (Project Loom). Designed for production throughput from day one.
@@ -185,6 +187,10 @@ Implements [JSON:API sparse fieldsets](https://jsonapi.org/format/#fetching-spar
 ### 📦 Compound Documents
 
 Resolves `include` queries with multi-level relationship chaining (e.g., `include=relatives.relatives`), parallel batch fetching, and built-in response caching with `Cache-Control` support. The resolver can also run standalone at an API Gateway level. [Read more](https://api4.pro/compound-docs/)
+
+### 📡 OpenTelemetry
+
+Records every stage of a request — operation, data retrieval, relationship resolution, include fetches, and outgoing calls — as spans with duration metrics, built on the OpenTelemetry API. Work done in parallel stays in the request's trace, across threads and services. Add the dependency and Spring Boot or Quarkus registers it automatically, using your `OpenTelemetry` bean or the global one (e.g. installed by the Java agent); tune it with `jsonapi4j.otel.*` properties. Prefer another backend? Implement the same [instrumentation hook](https://api4.pro/writing-a-custom-plugin/#observing-request-processing). [Read more](https://api4.pro/opentelemetry-plugin/)
 
 ## Documentation
 

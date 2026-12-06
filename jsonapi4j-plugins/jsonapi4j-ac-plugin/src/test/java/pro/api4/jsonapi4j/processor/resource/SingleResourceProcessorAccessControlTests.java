@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pro.api4.jsonapi4j.operation.OperationMeta;
+import pro.api4.jsonapi4j.operation.OperationType;
 import pro.api4.jsonapi4j.domain.RelationshipName;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.model.document.LinksObject;
@@ -51,6 +53,11 @@ public class SingleResourceProcessorAccessControlTests {
 
 
     private static final ResourceType SILVER = new ResourceType("silver");
+    private static final OperationMeta OPERATION_META = OperationMeta.builder()
+            .resourceType(SILVER)
+            .operationType(OperationType.READ_RESOURCE_BY_ID)
+            .pluginInfo(Map.of())
+            .build();
     private static final RelationshipName FOO = new RelationshipName("foo");
     private static final RelationshipName BARS = new RelationshipName("bars");
 
@@ -58,7 +65,6 @@ public class SingleResourceProcessorAccessControlTests {
     private static final String FIRST_NAME = "John";
     private static final String LAST_NAME = "Doe";
     private static final String ALTERNATE_OWNER_ID = "2";
-    private static final Request REQUEST_NO_INCLUDES = new Request(ID);
     private static final Request REQUEST_ALL_INCLUDES = new Request(ID, List.of("foo", "bars"));
     private static final Dto DTO = new Dto(ID, FIRST_NAME, LAST_NAME);
     private static final Attributes ATTRIBUTES = new Attributes(ID, FIRST_NAME, LAST_NAME, ALTERNATE_OWNER_ID);
@@ -91,6 +97,7 @@ public class SingleResourceProcessorAccessControlTests {
         // when
         ResourceWithRelationshipsDoc result = new SingleResourceProcessor()
                 .forRequest(REQUEST_ALL_INCLUDES)
+                .operationMeta(OPERATION_META)
                 .plugins(List.of(PluginSettings.builder().plugin(new JsonApiAccessControlPlugin(AC_EVALUATOR, AC_PROPERTIES)).build()))
                 .dataSupplier(ds)
                 .defaultRelationships(all(SILVER, dto -> String.valueOf(dto.getId()), new RelationshipName[]{FOO, BARS}))
@@ -141,6 +148,7 @@ public class SingleResourceProcessorAccessControlTests {
         );
         ResourceWithRelationshipsDoc result = new SingleResourceProcessor()
                 .forRequest(REQUEST_ALL_INCLUDES)
+                .operationMeta(OPERATION_META)
                 .plugins(List.of(PluginSettings.builder().plugin(new JsonApiAccessControlPlugin(AC_EVALUATOR, AC_PROPERTIES)).build()))
                 .dataSupplier(ds)
                 .defaultRelationships(all(SILVER, dto -> String.valueOf(dto.getId()), new RelationshipName[]{FOO, BARS}))
@@ -177,6 +185,7 @@ public class SingleResourceProcessorAccessControlTests {
         // when
         ResourceWithRelationshipsDoc result = new SingleResourceProcessor()
                 .forRequest(REQUEST_ALL_INCLUDES)
+                .operationMeta(OPERATION_META)
                 .plugins(List.of(PluginSettings.builder().plugin(new JsonApiAccessControlPlugin(AC_EVALUATOR, AC_PROPERTIES)).build()))
                 .dataSupplier(ds)
                 .defaultRelationships(all(SILVER, dto -> String.valueOf(dto.getId()), new RelationshipName[]{FOO, BARS}))

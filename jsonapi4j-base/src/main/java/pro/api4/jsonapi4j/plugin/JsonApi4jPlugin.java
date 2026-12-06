@@ -5,6 +5,7 @@ import pro.api4.jsonapi4j.domain.Relationship;
 import pro.api4.jsonapi4j.domain.Resource;
 import pro.api4.jsonapi4j.errorhandling.ErrorHandlerFactory;
 import pro.api4.jsonapi4j.operation.Operation;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
 
 /**
  * SPI for extending the jsonapi4j processing pipeline with cross-cutting logic.
@@ -99,6 +100,18 @@ public interface JsonApi4jPlugin {
     }
 
     /**
+     * Observes the stages of request processing - to trace, measure or log them - without taking part in it. The
+     * instrumentations of all enabled plugins observe every request, in plugin order. Default:
+     * {@link JsonApi4jInstrumentation#NO_OP}, which observes nothing and costs nothing.
+     *
+     * @return this plugin's instrumentation, never {@code null}
+     * @see JsonApi4jInstrumentation
+     */
+    default JsonApi4jInstrumentation instrumentation() {
+        return JsonApi4jInstrumentation.NO_OP;
+    }
+
+    /**
      * Extracts plugin-specific metadata from an operation at registration time.
      * The returned object is stored in {@link JsonApiPluginInfo#getOperationPluginInfo()}
      * and passed back to visitor methods during request processing.
@@ -145,46 +158,42 @@ public interface JsonApi4jPlugin {
 
     /**
      * Returns the visitor implementation for single-resource processing hooks.
-     * Override to provide non-default behaviour.
+     * Override to provide non-default behaviour. Default: {@link SingleResourceVisitors#NO_OP}.
      *
      * @return {@link SingleResourceVisitors} instance, never {@code null}
      */
     default SingleResourceVisitors singleResourceVisitors() {
-        return new SingleResourceVisitors() {
-        };
+        return SingleResourceVisitors.NO_OP;
     }
 
     /**
      * Returns the visitor implementation for multiple-resources processing hooks.
-     * Override to provide non-default behaviour.
+     * Override to provide non-default behaviour. Default: {@link MultipleResourcesVisitors#NO_OP}.
      *
      * @return {@link MultipleResourcesVisitors} instance, never {@code null}
      */
     default MultipleResourcesVisitors multipleResourcesVisitors() {
-        return new MultipleResourcesVisitors() {
-        };
+        return MultipleResourcesVisitors.NO_OP;
     }
 
     /**
      * Returns the visitor implementation for to-one relationship processing hooks.
-     * Override to provide non-default behaviour.
+     * Override to provide non-default behaviour. Default: {@link ToOneRelationshipVisitors#NO_OP}.
      *
      * @return {@link ToOneRelationshipVisitors} instance, never {@code null}
      */
     default ToOneRelationshipVisitors toOneRelationshipVisitors() {
-        return new ToOneRelationshipVisitors() {
-        };
+        return ToOneRelationshipVisitors.NO_OP;
     }
 
     /**
      * Returns the visitor implementation for to-many relationship processing hooks.
-     * Override to provide non-default behaviour.
+     * Override to provide non-default behaviour. Default: {@link ToManyRelationshipVisitors#NO_OP}.
      *
      * @return {@link ToManyRelationshipVisitors} instance, never {@code null}
      */
     default ToManyRelationshipVisitors toManyRelationshipVisitors() {
-        return new ToManyRelationshipVisitors() {
-        };
+        return ToManyRelationshipVisitors.NO_OP;
     }
 
 }

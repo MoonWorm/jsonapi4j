@@ -19,6 +19,9 @@ import pro.api4.jsonapi4j.compound.docs.config.UnsupportedIncludeStrategy;
 import pro.api4.jsonapi4j.compound.docs.exception.DownstreamTimeoutException;
 import pro.api4.jsonapi4j.compound.docs.exception.ErrorJsonApiResponseException;
 import pro.api4.jsonapi4j.compound.docs.exception.RejectedIncludesException;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.payload.OutgoingRequestObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.StageObservation;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -26,6 +29,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -156,6 +160,62 @@ public class JsonApi4jCompoundDocsApiHttpClientTests {
 
             assertThatThrownBy(() -> sut.fetch(unreachable, REQUEST))
                     .isExactlyInstanceOf(ErrorJsonApiResponseException.class);
+        }
+
+    }
+
+    @Nested
+    class Instrumentation {
+
+        private final List<Object> events = new ArrayList<>();
+
+        private JsonApi4jCompoundDocsApiHttpClient instrumented(Map<String, String> headersToSet) {
+            return new JsonApi4jCompoundDocsApiHttpClient(new ObjectMapper(), CONFIG, new JsonApi4jInstrumentation() {
+                @Override
+                public StageObservation beginOutgoingRequest(OutgoingRequestObservationPayload stage) {
+                    events.add(stage.method() + " " + stage.resourceType());
+                    headersToSet.forEach(stage.headers()::set);
+                    return new StageObservation() {
+                        @Override
+                        public void attribute(String key, Object value) {
+                            events.add(key + "=" + value);
+                        }
+                    };
+                }
+            });
+        }
+
+        @Test
+        public void fetch_instrumentationSetsAHeader_sendsIt() throws IOException {
+            AtomicReference<Headers> requestHeaders = new AtomicReference<>();
+            startServer(200, "{\"data\":[]}", 0, requestHeaders);
+
+            instrumented(Map.of("traceparent", "00-trace-span-01")).fetch(batch(), REQUEST);
+
+            assertThat(requestHeaders.get().getFirst("traceparent")).isEqualTo("00-trace-span-01");
+        }
+
+        @Test
+        public void fetch_instrumentationSetsAHeaderTheFrameworkControls_isIgnored() throws IOException {
+            AtomicReference<Headers> requestHeaders = new AtomicReference<>();
+            startServer(200, "{\"data\":[]}", 0, requestHeaders);
+
+            instrumented(Map.of("Accept", "text/html", "X-Forwarded-For", "10.0.0.1")).fetch(batch(), REQUEST);
+
+            assertThat(requestHeaders.get().get("Accept")).containsExactly("application/vnd.api+json");
+            assertThat(requestHeaders.get()).doesNotContainKey("X-forwarded-for");
+        }
+
+        @Test
+        public void fetch_instrumented_reportsTheRequestAndItsStatusCode() throws IOException {
+            startServer(200, "{\"data\":[]}", 0, new AtomicReference<>());
+
+            instrumented(Map.of()).fetch(batch(), REQUEST);
+
+            assertThat(events).containsExactly(
+                    "GET countries",
+                    StageObservation.STATUS_CODE_ATTRIBUTE + "=200"
+            );
         }
 
     }

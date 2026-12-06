@@ -8,6 +8,7 @@ Convenience aggregator module that includes all default JsonApi4j plugins as a s
 - `jsonapi4j-cd-plugin` — Compound Documents
 - `jsonapi4j-sf-plugin` — Sparse Fieldsets
 - `jsonapi4j-oas-plugin` — OpenAPI Specification
+- `jsonapi4j-otel-plugin` — OpenTelemetry tracing and metrics
 
 ## Usage
 

@@ -325,6 +325,53 @@ user wrote. A misconfigured plugin fails the boot with every error in the sectio
 If a setting has to agree with the root configuration, override `validateAgainst(JsonApi4jProperties)` instead;
 it receives the effective `jsonapi4j.rootPath`, validation limits and meta settings.
 
+## Observing Request Processing
+
+Visitors take part in a request. A plugin that only needs to *watch* it, to trace, measure or log it, returns a
+`JsonApi4jInstrumentation` from `instrumentation()` instead. The framework calls a `begin*` method as each stage
+starts and closes the returned `StageObservation` as the stage ends, also when the stage throws. In that case it
+reports the error to the observation first.
+
+| Stage | Covers |
+|-------|--------|
+| `beginOperation` | the whole operation, validation included |
+| `beginDataRetrieval` | only your operation's call (`readById`, `readPage`, `create`, ...) |
+| `beginRelationship` | resolving one relationship, on an executor thread |
+| `beginPluginPhase` | one plugin visiting one phase |
+| `beginIncludes` / `beginIncludeFetch` | resolving includes, and each fetch made for them |
+| `beginOutgoingRequest` | one HTTP request to another service, made for a fetch; its `headers()` are still open to additions |
+
+A stage is begun and closed on the same thread, so an observation may make something current for its duration, the
+way a span does. To keep that state on the threads that resolve relationships and includes, implement
+`captureForAnotherThread()`. To pass it to services the framework calls over HTTP, set headers on the stage in
+`beginOutgoingRequest`. Headers the framework controls itself, such as `Accept` or `Host`, are ignored with a warning.
+
+For example, to log every data retrieval slower than 500 ms:
+
+```java
+@Override
+public JsonApi4jInstrumentation instrumentation() {
+    return new JsonApi4jInstrumentation() {
+        @Override
+        public StageObservation beginDataRetrieval(DataRetrievalObservationPayload payload) {
+            long startedAt = System.nanoTime();
+            return new StageObservation() {
+                @Override
+                public void close() {
+                    long ms = (System.nanoTime() - startedAt) / 1_000_000;
+                    if (ms > 500) {
+                        log.warn("Slow {}: {} ms", payload.operationMeta().getOperationType(), ms);
+                    }
+                }
+            };
+        }
+    };
+}
+```
+
+An instrumentation must be thread-safe and must not throw. A failure is logged and ignored, never allowed to fail the
+request. When no enabled plugin contributes an instrumentation, the framework skips all of this, so it adds no cost.
+
 ## The Plugin Registry
 
 Registered plugins are assembled into a `PluginRegistry`, reachable from the framework instance as
@@ -350,5 +397,6 @@ plugin extracts, and the id of its `plugins` meta resource) and **config section
 | Visitors | `SingleResourceVisitors`, `MultipleResourcesVisitors` | Hooks into the pipeline to transform the response |
 | Registration | Spring `@Bean` / Quarkus `@Produces` / `PluginRegistry` | Makes the framework aware of your plugin |
 | Configuration *(optional)* | `PluginProperties` + `validate()` | Binds `jsonapi4j.<section>.*`, publishes it to the `config` meta resource, and validates it at startup |
+| Instrumentation *(optional)* | `JsonApi4jInstrumentation` | Observes each stage of request processing without taking part in it - to trace, measure or log it |
 
 For more on how the pipeline stages work, see [Plugin System](/plugins/) and [Request Processing Pipeline](/request-processing-pipeline/).

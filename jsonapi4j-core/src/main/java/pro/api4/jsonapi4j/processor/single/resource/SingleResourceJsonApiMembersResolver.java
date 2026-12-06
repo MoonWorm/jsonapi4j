@@ -8,13 +8,14 @@ import pro.api4.jsonapi4j.exception.ResourceNotFoundException;
 import pro.api4.jsonapi4j.util.CustomCollectors;
 import pro.api4.jsonapi4j.domain.RelationshipName;
 import pro.api4.jsonapi4j.model.document.LinksObject;
-import pro.api4.jsonapi4j.principal.AuthenticatedPrincipalContextHolder;
-import pro.api4.jsonapi4j.principal.Principal;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.processor.util.RelationshipTasks;
 import org.apache.commons.collections4.MapUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -26,15 +27,22 @@ public class SingleResourceJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, ATTR
     private static final Logger log = LoggerFactory.getLogger(SingleResourceJsonApiMembersResolver.class);
 
     private final SingleResourceJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext;
-    private final Executor executor;
+    private final RelationshipTasks relationshipTasks;
 
     public SingleResourceJsonApiMembersResolver(
             SingleResourceJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext,
             Executor executor
     ) {
+        this(jsonApiContext, new RelationshipTasks(executor, JsonApi4jInstrumentation.NO_OP, null));
+    }
+
+    public SingleResourceJsonApiMembersResolver(
+            SingleResourceJsonApiContext<REQUEST, DATA_SOURCE_DTO, ATTRIBUTES> jsonApiContext,
+            RelationshipTasks relationshipTasks
+    ) {
         super(jsonApiContext);
         this.jsonApiContext = jsonApiContext;
-        this.executor = executor;
+        this.relationshipTasks = relationshipTasks;
     }
 
     public LinksObject resolveDocLinks(REQUEST request, DATA_SOURCE_DTO dataSourceDto) {
@@ -105,28 +113,17 @@ public class SingleResourceJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, ATTR
                         .collect(Collectors.toMap(
                                 rel -> rel,
                                 rel -> {
-                                    Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                    return CompletableFuture.supplyAsync(
-                                            () -> {
-                                                AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                                try {
-                                                    if (getToManyRelationshipResolvers().containsKey(rel)) {
-                                                        return getToManyRelationshipResolvers()
-                                                                .get(rel)
-                                                                .resolveRequestedData(request, dto);
-                                                    } else {
-                                                        Map<DATA_SOURCE_DTO, ToManyRelationshipObject> batchResult = getBatchToManyRelationshipResolvers()
-                                                                .get(rel)
-                                                                .resolveRequestedData(request, Collections.singletonList(dto));
-                                                        return MapUtils.emptyIfNull(batchResult).values().stream().findFirst().orElse(null);
-                                                    }
-                                                } catch (ResourceNotFoundException nfe) {
-                                                    return createToManyRelationshipsWithEmptyData(rel, request, dto);
-                                                } finally {
-                                                    AuthenticatedPrincipalContextHolder.clear();
-                                                }
-                                            },
-                                            executor
+                                    if (getToManyRelationshipResolvers().containsKey(rel)) {
+                                        return relationshipTasks.perResource(
+                                                rel,
+                                                () -> resolveToMany(rel, request, dto)
+                                        );
+                                    }
+                                    List<DATA_SOURCE_DTO> parentResources = Collections.singletonList(dto);
+                                    return relationshipTasks.inBatch(
+                                            rel,
+                                            parentResources,
+                                            () -> resolveToManyInBatch(rel, request, parentResources)
                                     );
                                 }));
 
@@ -138,28 +135,17 @@ public class SingleResourceJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, ATTR
                         .collect(Collectors.toMap(
                                 rel -> rel,
                                 rel -> {
-                                    Principal principalCopy = AuthenticatedPrincipalContextHolder.copy();
-                                    return CompletableFuture.supplyAsync(
-                                            () -> {
-                                                AuthenticatedPrincipalContextHolder.setAuthenticatedPrincipalContext(principalCopy);
-                                                try {
-                                                    if (getToOneRelationshipResolvers().containsKey(rel)) {
-                                                        return getToOneRelationshipResolvers()
-                                                                .get(rel)
-                                                                .resolveRequestedData(request, dto);
-                                                    } else {
-                                                        Map<DATA_SOURCE_DTO, ToOneRelationshipObject> batchResult = getBatchToOneRelationshipResolvers()
-                                                                .get(rel)
-                                                                .resolveRequestedData(request, Collections.singletonList(dto));
-                                                        return MapUtils.emptyIfNull(batchResult).values().stream().findFirst().orElse(null);
-                                                    }
-                                                } catch (ResourceNotFoundException nfe) {
-                                                    return createToOneRelationshipWithNullData(rel, request, dto);
-                                                } finally {
-                                                    AuthenticatedPrincipalContextHolder.clear();
-                                                }
-                                            },
-                                            executor
+                                    if (getToOneRelationshipResolvers().containsKey(rel)) {
+                                        return relationshipTasks.perResource(
+                                                rel,
+                                                () -> resolveToOne(rel, request, dto)
+                                        );
+                                    }
+                                    List<DATA_SOURCE_DTO> parentResources = Collections.singletonList(dto);
+                                    return relationshipTasks.inBatch(
+                                            rel,
+                                            parentResources,
+                                            () -> resolveToOneInBatch(rel, request, parentResources)
                                     );
                                 }
                         ));
@@ -168,6 +154,48 @@ public class SingleResourceJsonApiMembersResolver<REQUEST, DATA_SOURCE_DTO, ATTR
                 toManyRelationshipBasicFutures,
                 toOneRelationshipBasicFutures
         );
+    }
+
+    private ToManyRelationshipObject resolveToMany(RelationshipName rel, REQUEST request, DATA_SOURCE_DTO dto) {
+        try {
+            return getToManyRelationshipResolvers().get(rel).resolveRequestedData(request, dto);
+        } catch (ResourceNotFoundException nfe) {
+            return createToManyRelationshipsWithEmptyData(rel, request, dto);
+        }
+    }
+
+    private ToManyRelationshipObject resolveToManyInBatch(RelationshipName rel,
+                                                          REQUEST request,
+                                                          List<DATA_SOURCE_DTO> parentResources) {
+        try {
+            Map<DATA_SOURCE_DTO, ToManyRelationshipObject> batchResult = getBatchToManyRelationshipResolvers()
+                    .get(rel)
+                    .resolveRequestedData(request, parentResources);
+            return MapUtils.emptyIfNull(batchResult).values().stream().findFirst().orElse(null);
+        } catch (ResourceNotFoundException nfe) {
+            return createToManyRelationshipsWithEmptyData(rel, request, parentResources.get(0));
+        }
+    }
+
+    private ToOneRelationshipObject resolveToOne(RelationshipName rel, REQUEST request, DATA_SOURCE_DTO dto) {
+        try {
+            return getToOneRelationshipResolvers().get(rel).resolveRequestedData(request, dto);
+        } catch (ResourceNotFoundException nfe) {
+            return createToOneRelationshipWithNullData(rel, request, dto);
+        }
+    }
+
+    private ToOneRelationshipObject resolveToOneInBatch(RelationshipName rel,
+                                                        REQUEST request,
+                                                        List<DATA_SOURCE_DTO> parentResources) {
+        try {
+            Map<DATA_SOURCE_DTO, ToOneRelationshipObject> batchResult = getBatchToOneRelationshipResolvers()
+                    .get(rel)
+                    .resolveRequestedData(request, parentResources);
+            return MapUtils.emptyIfNull(batchResult).values().stream().findFirst().orElse(null);
+        } catch (ResourceNotFoundException nfe) {
+            return createToOneRelationshipWithNullData(rel, request, parentResources.get(0));
+        }
     }
 
     private Map<RelationshipName, ToOneRelationshipObject> resolveToOneRelationships(Map<RelationshipName, CompletableFuture<ToOneRelationshipObject>> futures,

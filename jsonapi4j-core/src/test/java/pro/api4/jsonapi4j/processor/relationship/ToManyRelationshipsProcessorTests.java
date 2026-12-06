@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pro.api4.jsonapi4j.instrumentation.payload.DataRetrievalObservationPayload;
+import pro.api4.jsonapi4j.instrumentation.JsonApi4jInstrumentation;
+import pro.api4.jsonapi4j.instrumentation.StageObservation;
 import pro.api4.jsonapi4j.domain.ResourceType;
 import pro.api4.jsonapi4j.model.document.LinksObject;
 import pro.api4.jsonapi4j.model.document.data.ToManyRelationshipsDoc;
@@ -13,6 +16,7 @@ import pro.api4.jsonapi4j.processor.multi.MultipleDataItemsSupplier;
 import pro.api4.jsonapi4j.processor.multi.relationship.ToManyRelationshipsProcessor;
 import pro.api4.jsonapi4j.response.PaginationAwareResponse;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -208,6 +212,33 @@ class ToManyRelationshipsProcessorTests {
     }
 
     // --- Inner types ---
+
+    // --- Already retrieved data ---
+
+    @Test
+    void data_alreadyRetrieved_producesResourceIdentifierObjectsWithoutObservingRetrieval() {
+        List<String> stages = new ArrayList<>();
+
+        ToManyRelationshipsDoc result = new ToManyRelationshipsProcessor()
+                .forRequest(REQUEST_ID)
+                .instrumentation(recording(stages))
+                .data(PaginationAwareResponse.fromItemsNotPageable(List.of(new CountryDto("NO", "Norway"))))
+                .resourceTypeAndIdSupplier(dto -> new IdAndType(dto.getId(), COUNTRIES))
+                .toToManyRelationshipsDoc();
+
+        assertThat(result.getData()).extracting(identifier -> identifier.getId()).containsExactly("NO");
+        assertThat(stages).isEmpty();
+    }
+
+    private static JsonApi4jInstrumentation recording(List<String> stages) {
+        return new JsonApi4jInstrumentation() {
+            @Override
+            public StageObservation beginDataRetrieval(DataRetrievalObservationPayload stage) {
+                stages.add("data-retrieval");
+                return StageObservation.NO_OP;
+            }
+        };
+    }
 
     @Data
     private static class CountryDto {

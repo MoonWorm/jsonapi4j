@@ -28,7 +28,37 @@ All mentioned below apps are running on port `8080` by default so example links 
 
 ### Servlet App example
 
-`mvn -f jsonapi4j-servlet-sampleapp mvn exec:java`
+`mvn -f jsonapi4j-servlet-sampleapp exec:java`
+
+## How to see traces
+
+Every app ships with the [OpenTelemetry plugin](https://api4.pro/opentelemetry-plugin/), but none bundles an
+OpenTelemetry SDK, so nothing is exported by default. Attach the OpenTelemetry Java agent to send traces to a local
+Jaeger:
+
+```bash
+docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/jaeger:latest
+curl -L -o /tmp/opentelemetry-javaagent.jar \
+  https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+
+export OTEL_SERVICE_NAME=jsonapi4j-sampleapp OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none
+```
+
+Then start an app with the agent:
+
+```bash
+mvn -f jsonapi4j-springboot-sampleapp spring-boot:run \
+  -Dspring-boot.run.jvmArguments="-javaagent:/tmp/opentelemetry-javaagent.jar"
+
+mvn -f jsonapi4j-quarkus-sampleapp quarkus:dev -Djvm.args="-javaagent:/tmp/opentelemetry-javaagent.jar"
+
+MAVEN_OPTS="-javaagent:/tmp/opentelemetry-javaagent.jar" mvn -f jsonapi4j-servlet-sampleapp exec:java
+```
+
+Send a request with includes, e.g. request 12 below, and open [Jaeger](http://localhost:16686): under the HTTP server
+span you'll find the operation, its data retrieval and relationships, and the includes with each fetch. To also see
+each plugin phase, add `-Djsonapi4j.otel.pluginPhasesEnabled=true` to the JVM arguments (Spring Boot, Quarkus) or
+`otel: { pluginPhasesEnabled: true }` to `jsonapi4j.yaml` (Servlet).
 
 ## API Requests
 

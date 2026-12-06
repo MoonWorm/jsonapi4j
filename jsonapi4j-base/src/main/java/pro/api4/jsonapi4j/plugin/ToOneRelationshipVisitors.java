@@ -22,6 +22,13 @@ import pro.api4.jsonapi4j.plugin.context.ToOneRelationshipVisitorContext;
 public interface ToOneRelationshipVisitors {
 
     /**
+     * Visits nothing - every phase continues with {@code DO_NOTHING}. What a plugin that doesn't hook into this
+     * pipeline returns from {@link JsonApi4jPlugin}.
+     */
+    ToOneRelationshipVisitors NO_OP = new ToOneRelationshipVisitors() {
+    };
+
+    /**
      * Called before the relationship DTO is retrieved from the operation.
      *
      * @param ctx the visitor context (request, operationMeta, jsonApiContext, pluginInfo)
