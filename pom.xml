@@ -79,7 +79,7 @@
 
 
         <!--json/yaml-->
-        <jackson.version>2.22.2</jackson.version>
+        <jackson.version>2.22.3</jackson.version>
 
         <!--oas-->
         <swagger.version>2.2.55</swagger.version>
@@ -94,7 +94,7 @@
 
         <!--observability. Compile scope of jsonapi4j-otel-plugin, so this is what a BOM-less consumer gets; the
             OpenTelemetry API is backwards compatible within 1.x, and a host BOM (Spring Boot, Quarkus) overrides it.-->
-        <opentelemetry.version>1.55.0</opentelemetry.version>
+        <opentelemetry.version>1.68.0</opentelemetry.version>
 
         <!--codegen-->
         <lombok.version>1.18.48</lombok.version>
@@ -215,7 +215,7 @@
 
             <!--Jackson: imported as a BOM because the artifacts no longer share one version - since 2.20
                 jackson-annotations is released without a patch component (2.22) while the rest carry one
-                (2.22.2). A single shared property cannot express both.-->
+                (2.22.3). A single shared property cannot express both.-->
             <dependency>
                 <groupId>com.fasterxml.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>

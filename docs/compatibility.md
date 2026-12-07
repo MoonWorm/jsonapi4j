@@ -22,7 +22,7 @@ operations in whichever one your team uses.
 | **Spring Security** | 6.x, 7.x | 6.0.0 (EOL), 6.4.2 (EOL), 7.1.0 |
 | **Quarkus** | 3.20+ (LTS and newer) | 3.20.6 (EOL), 3.33.3.2, 3.39.3 |
 | **Jakarta Servlet** | 6.0, 6.1 | Tomcat 10.1/11, Jetty 12, Undertow |
-| **OpenTelemetry API** ([plugin](/opentelemetry-plugin/) only) | 1.x | 1.43.0 (Spring Boot 3.4 BOM), 1.44.1 (Quarkus 3.20 BOM), 1.55.0 |
+| **OpenTelemetry API** ([plugin](/opentelemetry-plugin/) only) | 1.x | 1.43.0 (Spring Boot 3.4 BOM), 1.44.1 (Quarkus 3.20 BOM), 1.68.0 |
 
 **(EOL)** marks a version whose upstream open-source support has ended. It does not mean the framework stops
 working there — these are exactly the versions the build compiles against, and they are verified on every

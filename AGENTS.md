@@ -81,7 +81,7 @@ Two things about that profile, both easy to break:
   - *It reaches a consumer's classpath.* Compile-scope dependencies of a published module do — `slf4j-api`,
     `jackson-core`, `jackson-datatype-jsr310`, `commons-lang3`, `commons-collections4`, `base62`, `objenesis`
     — so their declared versions are floors. A consumer with a BOM overrides them anyway (a Boot 3.4 sample app
-    resolves slf4j 2.0.16 and Jackson 2.18.2, not the 2.0.19 and 2.22.2 declared here), so bumping buys
+    resolves slf4j 2.0.16 and Jackson 2.18.2, not the 2.0.19 and 2.22.3 declared here), so bumping buys
     BOM-using consumers nothing while pushing the floor out from under the BOM-less ones. Declare something
     current rather than the floor, though: unlike a `provided` dependency, this version is what a BOM-less
     consumer actually gets, so pinning it low ships them an old jar. Ship current, *test* the floor - that is
