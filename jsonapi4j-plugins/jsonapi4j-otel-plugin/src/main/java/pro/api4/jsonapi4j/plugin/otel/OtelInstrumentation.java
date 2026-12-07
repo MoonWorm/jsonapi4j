@@ -5,6 +5,7 @@ import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.metrics.DoubleHistogram;
+import io.opentelemetry.api.metrics.DoubleHistogramBuilder;
 import io.opentelemetry.api.metrics.Meter;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanKind;
@@ -311,15 +312,25 @@ final class OtelInstrumentation implements JsonApi4jInstrumentation {
                 : operationMeta.getResourceType() + "." + operationMeta.getRelationshipName().getName();
     }
 
+    /**
+     * Builds a duration histogram, advising {@link #DURATION_BUCKET_BOUNDARIES} where the API can carry the advice.
+     * {@code setExplicitBucketBoundariesAdvice} arrived in OpenTelemetry API 1.32.0, while host BOMs in the supported
+     * range resolve older versions (Spring Boot 3.0 brings 1.19.0, Spring Boot 3.2 brings 1.31.0). There the histogram
+     * is built without the advice and falls back to the SDK's default boundaries, or to an SDK view if one is
+     * configured, rather than failing application startup.
+     */
     private static DoubleHistogram histogram(Meter meter, String name, String description) {
         if (meter == null) {
             return null;
         }
-        return meter.histogramBuilder(name)
+        DoubleHistogramBuilder builder = meter.histogramBuilder(name)
                 .setDescription(description)
-                .setUnit("s")
-                .setExplicitBucketBoundariesAdvice(DURATION_BUCKET_BOUNDARIES)
-                .build();
+                .setUnit("s");
+        try {
+            builder = builder.setExplicitBucketBoundariesAdvice(DURATION_BUCKET_BOUNDARIES);
+        } catch (NoSuchMethodError apiOlderThan1_32) {
+        }
+        return builder.build();
     }
 
     private static final class OtelObservation implements StageObservation {
