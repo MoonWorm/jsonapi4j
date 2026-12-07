@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 588" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 7" refX="9" refY="3.5" markerWidth="10" markerHeight="7" orient="auto-start-auto">
+      <path d="M0,0 L10,3.5 L0,7" fill="#2a9d8f"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-10%" width="108%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- ==================== Headers ==================== -->
+  <text x="20" y="34" fill="#1a1a2e" font-size="13" font-weight="700">Span tree</text>
+  <text x="20" y="52" fill="#999" font-size="9.5" font-style="italic">one trace, as your tracing backend shows it</text>
+  <text x="600" y="34" fill="#1a1a2e" font-size="13" font-weight="700">Timeline</text>
+  <text x="600" y="52" fill="#999" font-size="9.5" font-style="italic">relationships resolve in parallel, includes after the primary data</text>
+
+  <!-- ==================== Timeline grid ==================== -->
+  <line x1="600" y1="70" x2="600" y2="528" stroke="#eee" stroke-width="1"/>
+  <line x1="718" y1="70" x2="718" y2="528" stroke="#eee" stroke-width="1"/>
+  <line x1="835" y1="70" x2="835" y2="528" stroke="#eee" stroke-width="1"/>
+  <line x1="952" y1="70" x2="952" y2="528" stroke="#eee" stroke-width="1"/>
+  <line x1="1070" y1="70" x2="1070" y2="528" stroke="#eee" stroke-width="1"/>
+  <line x1="600" y1="528" x2="1070" y2="528" stroke="#ccc" stroke-width="1"/>
+  <text x="1070" y="544" text-anchor="end" fill="#aaa" font-size="8.5" font-style="italic">time →</text>
+
+  <!-- ==================== Tree connectors ==================== -->
+  <path d="M34,110 L34,140.0 L50,140.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M64,156 L64,186.0 L80,186.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M64,156 L64,232.0 L80,232.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M94,248 L94,278.0 L110,278.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M64,156 L64,324.0 L80,324.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M94,340 L94,370.0 L110,370.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M34,110 L34,416.0 L50,416.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M64,432 L64,462.0 L80,462.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+  <path d="M94,478 L94,508.0 L110,508.0" fill="none" stroke="#bbb" stroke-width="1.3"/>
+
+  <!-- ==================== Spans ==================== -->
+  <g transform="translate(20, 78)">
+    <rect width="500" height="32" rx="16" fill="#1a1a2e" filter="url(#shadow)"/>
+    <text x="16" y="20.5" fill="#fff" font-size="11.5" font-weight="600">GET /jsonapi/users?include=citizenships,placeOfBirth</text>
+    <text x="484" y="20" text-anchor="end" fill="rgba(255,255,255,0.5)" font-size="7.5" font-weight="600" letter-spacing=".08em">SERVER</text>
+  </g>
+  <rect x="600.0" y="87" width="470.0" height="14" rx="3" fill="#1a1a2e" opacity="0.9"/>
+  <g transform="translate(50, 124)">
+    <rect width="470" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="700">READ_MULTIPLE_RESOURCES users</text>
+  </g>
+  <rect x="629.4" y="133" width="182.1" height="14" rx="3" fill="#0f3460" opacity="0.9"/>
+  <g transform="translate(80, 170)">
+    <rect width="440" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">data retrieval users</text>
+  </g>
+  <rect x="641.1" y="179" width="29.4" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(80, 216)">
+    <rect width="440" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">relationship users.citizenships</text>
+    <text x="430" y="20" text-anchor="end" fill="#999" font-size="8" font-style="italic">executor thread</text>
+  </g>
+  <rect x="682.2" y="225" width="99.9" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(110, 262)">
+    <rect width="410" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">data retrieval users.citizenships</text>
+  </g>
+  <rect x="694.0" y="271" width="29.4" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(80, 308)">
+    <rect width="440" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">relationship users.placeOfBirth</text>
+    <text x="430" y="20" text-anchor="end" fill="#999" font-size="8" font-style="italic">executor thread</text>
+  </g>
+  <rect x="684.6" y="317" width="85.8" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(110, 354)">
+    <rect width="410" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">data retrieval users.placeOfBirth</text>
+  </g>
+  <rect x="696.4" y="363" width="21.1" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(50, 400)">
+    <rect width="470" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="700">includes</text>
+  </g>
+  <rect x="823.2" y="409" width="229.1" height="14" rx="3" fill="#0f3460" opacity="0.9"/>
+  <g transform="translate(80, 446)">
+    <rect width="440" height="32" rx="6" fill="#fff" stroke="#ccc" stroke-width="1.2" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#1a1a2e" font-size="11.5" font-weight="600">include fetch countries</text>
+    <text x="430" y="20" text-anchor="end" fill="#999" font-size="8" font-style="italic">executor thread</text>
+  </g>
+  <rect x="835.0" y="455" width="205.6" height="14" rx="3" fill="#5b7bb5" opacity="0.75"/>
+  <g transform="translate(110, 492)">
+    <rect width="410" height="32" rx="6" fill="#fff" stroke="#2a9d8f" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="12" y="20.5" fill="#2a9d8f" font-size="11.5" font-weight="700">GET countries</text>
+    <text x="400" y="20" text-anchor="end" fill="#2a9d8f" font-size="7.5" font-weight="600" letter-spacing=".08em">CLIENT</text>
+  </g>
+  <rect x="846.8" y="501" width="182.1" height="14" rx="3" fill="#2a9d8f" opacity="0.9"/>
+
+  <!-- ==================== Next service ==================== -->
+  <line x1="1032.9" y1="508.0" x2="1090" y2="508.0" stroke="#2a9d8f" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-teal)"/>
+  <text x="1096" y="505.0" fill="#2a9d8f" font-size="8.5" font-weight="600" font-style="italic">traceparent</text>
+  <text x="1096" y="517.0" fill="#2a9d8f" font-size="8.5" font-style="italic">next service</text>
+
+  <!-- ==================== Legend ==================== -->
+  <rect x="20" y="562" width="14" height="9" rx="2" fill="#1a1a2e"/>
+  <text x="40" y="570" fill="#666" font-size="9">SERVER — your HTTP instrumentation</text>
+  <rect x="244.8" y="562" width="14" height="9" rx="2" fill="#0f3460"/>
+  <text x="264.8" y="570" fill="#666" font-size="9">operation / includes</text>
+  <rect x="396.8" y="562" width="14" height="9" rx="2" fill="#5b7bb5"/>
+  <text x="416.8" y="570" fill="#666" font-size="9">stage</text>
+  <rect x="470.8" y="562" width="14" height="9" rx="2" fill="#2a9d8f"/>
+  <text x="490.8" y="570" fill="#666" font-size="9">CLIENT — call to another service</text>
+</svg>

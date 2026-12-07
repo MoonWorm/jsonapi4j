@@ -109,18 +109,7 @@ feature_row_ai:
 <div class="pipeline-band" markdown="0">
   <h3>Observable End to End</h3>
   <p>Every stage of that pipeline can be traced and measured. The <a href="/opentelemetry-plugin/">OpenTelemetry plugin</a> records each operation, data retrieval, relationship, include fetch and outgoing call as a span with a duration metric — and keeps the work done in parallel in the request's own trace, across threads and services. Prefer another backend? The same stages are open to any <a href="/writing-a-custom-plugin/#observing-request-processing">instrumentation</a> you plug in.</p>
-  <div class="mermaid">
-flowchart LR
-    http["HTTP server span"] --> op["READ_RESOURCE_BY_ID users"]
-    op --> dr["data retrieval users"]
-    op --> rel1["relationship users.relatives"]
-    op --> rel2["relationship users.placeOfBirth"]
-    rel1 --> dr2["data retrieval users.relatives"]
-    rel2 --> dr3["data retrieval users.placeOfBirth"]
-    http --> inc["includes"]
-    inc --> f1["include fetch countries"]
-    f1 --> req["GET countries<br/>(CLIENT span → next service)"]
-  </div>
+  <img src="/assets/images/otel-span-tree.svg" alt="Span tree and timeline of a request with includes" style="width: 100%; margin-top: 1em;">
 </div>
 
 ## Quick Example

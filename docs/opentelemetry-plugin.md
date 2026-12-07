@@ -32,23 +32,10 @@ next to nothing.
 
 ### What Is Recorded
 
-Every stage becomes an `INTERNAL` span, nested like this for `GET /users/1?include=relatives,placeOfBirth`:
+Every stage becomes an `INTERNAL` span, nested like this for
+`GET /users?include=citizenships,placeOfBirth`, with `countries` fetched from another service:
 
-<div class="mermaid">
-flowchart LR
-    http["HTTP server span<br/>(your instrumentation)"] --> op["READ_RESOURCE_BY_ID users"]
-    op --> dr["data retrieval users"]
-    op --> rel1["relationship users.relatives"]
-    op --> rel2["relationship users.placeOfBirth"]
-    rel1 --> dr2["data retrieval users.relatives"]
-    rel2 --> dr3["data retrieval users.placeOfBirth"]
-    http --> inc["includes"]
-    inc --> f1["include fetch users<br/>(in-process)"]
-    inc --> f2["include fetch countries<br/>(over HTTP)"]
-    f1 --> op2["READ_MULTIPLE_RESOURCES users"]
-    op2 --> dr4["data retrieval users"]
-    f2 --> req["GET countries<br/>(CLIENT span)"]
-</div>
+![Span tree and timeline of a request with includes](/assets/images/otel-span-tree.svg "Span tree and timeline of a request with includes")
 
 Relationships and include fetches run in parallel on the framework's executor. The plugin carries the trace context
 onto those threads, so they stay in the request's trace. The framework also carries the logging `MDC` there, so log
