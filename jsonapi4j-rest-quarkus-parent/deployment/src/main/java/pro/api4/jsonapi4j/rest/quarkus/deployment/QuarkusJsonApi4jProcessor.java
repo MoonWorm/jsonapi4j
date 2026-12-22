@@ -15,6 +15,7 @@ import io.quarkus.undertow.deployment.ServletBuildItem;
 import jakarta.servlet.DispatcherType;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
+import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.IndexView;
@@ -59,6 +60,10 @@ class QuarkusJsonApi4jProcessor {
 
     private static final DotName ACCESS_CONTROL_ANNOTATION
             = DotName.createSimple("pro.api4.jsonapi4j.plugin.ac.annotation.AccessControl");
+    private static final DotName OWNER_ID_EXTRACTOR_INTERFACE
+            = DotName.createSimple("pro.api4.jsonapi4j.plugin.ac.ownership.OwnerIdExtractor");
+    private static final DotName ACCESS_POLICY_INTERFACE
+            = DotName.createSimple("pro.api4.jsonapi4j.plugin.ac.policy.AccessPolicy");
 
     private static final DotName RESOURCE_INTERFACE = DotName.createSimple(Resource.class.getName());
     private static final DotName RELATIONSHIP_INTERFACE = DotName.createSimple(Relationship.class.getName());
@@ -427,6 +432,62 @@ class QuarkusJsonApi4jProcessor {
                 .serialization(true)
                 .unsafeAllocated(true)
                 .build());
+    }
+
+    /**
+     * Registers the owner id extractors and access policies that access control instantiates by class, so their
+     * no-arg constructors are reachable in a native image.
+     *
+     * <p>Both are named as a {@code Class} in an annotation ({@code @AccessControlOwnership(ownerIdExtractor = ...)},
+     * {@code @AccessControlPolicy(...)}) and created with {@code getDeclaredConstructor().newInstance()}. Without
+     * the registration the image builds cleanly and every request reaching an ownership or policy check fails
+     * with a 500.
+     *
+     * <p>Classes are taken from two places. The annotation values name them even when the class itself lives in
+     * an unindexed jar, which is the case for the built-in {@code ResourceIdFromUrlPathExtractor}. Known
+     * implementors in the index add the ones referenced only from access-control models built in code.
+     */
+    @BuildStep
+    void registerAccessControlStrategiesForInstantiation(QuarkusJsonApi4jAcProperties acProperties,
+                                                         CombinedIndexBuildItem combinedIndex,
+                                                         BuildProducer<ReflectiveClassBuildItem> reflectiveClasses) {
+        if (!isAcPluginEnabled(acProperties)) {
+            return;
+        }
+        IndexView index = combinedIndex.getIndex();
+        Set<DotName> instantiable = new LinkedHashSet<>();
+        for (AnnotationInstance accessControl : index.getAnnotations(ACCESS_CONTROL_ANNOTATION)) {
+            addNestedClassValue(accessControl, "ownership", "ownerIdExtractor", instantiable);
+            addNestedClassValue(accessControl, "policy", "value", instantiable);
+        }
+        index.getAllKnownImplementors(OWNER_ID_EXTRACTOR_INTERFACE).forEach(c -> instantiable.add(c.name()));
+        index.getAllKnownImplementors(ACCESS_POLICY_INTERFACE).forEach(c -> instantiable.add(c.name()));
+        if (instantiable.isEmpty()) {
+            return;
+        }
+
+        String[] classNames = instantiable.stream().map(DotName::toString).toArray(String[]::new);
+        LOG.info("Registering {} owner id extractors and access policies for native-image instantiation",
+                classNames.length);
+        reflectiveClasses.produce(ReflectiveClassBuildItem.builder(classNames)
+                .constructors(true)
+                .methods(false)
+                .fields(false)
+                .build());
+    }
+
+    private static void addNestedClassValue(AnnotationInstance annotation,
+                                            String nestedAnnotationMember,
+                                            String classMember,
+                                            Set<DotName> out) {
+        AnnotationValue nested = annotation.value(nestedAnnotationMember);
+        if (nested == null) {
+            return;
+        }
+        AnnotationValue classValue = nested.asNested().value(classMember);
+        if (classValue != null) {
+            out.add(classValue.asClass().name());
+        }
     }
 
     /**

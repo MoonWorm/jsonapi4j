@@ -13,6 +13,7 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static pro.api4.jsonapi4j.principal.DefaultPrincipalResolver.DEFAULT_ENTITLEMENTS_HEADER_NAME;
 import static pro.api4.jsonapi4j.principal.DefaultPrincipalResolver.DEFAULT_SCOPES_HEADER_NAME;
 import static pro.api4.jsonapi4j.principal.DefaultPrincipalResolver.DEFAULT_USER_ID_HEADER_NAME;
 
@@ -202,6 +203,38 @@ public class QuarkusNativeSmokeIT {
                     .body("data.attributes.addresses[0].city", equalTo("Oslo"))
                     .body("data.attributes.addresses[0].zip", equalTo("0150"))
                     .body("data.attributes.addresses[0].doorCode", equalTo("door-1"));
+        }
+
+        /**
+         * An ownership check instantiates the {@code OwnerIdExtractor} named in the annotation by reflection, so it
+         * fails with a 500 unless the extension registered that class's constructor.
+         */
+        @Test
+        public void get_userCitizenshipsAsOwner_instantiatesOwnerIdExtractor() {
+            given()
+                    .header("Content-Type", JsonApiMediaType.MEDIA_TYPE)
+                    .header(DEFAULT_USER_ID_HEADER_NAME, "1")
+                    .header(DEFAULT_SCOPES_HEADER_NAME, "users.citizenships.read")
+                    .get(url("/users/1/relationships/citizenships"))
+                    .then()
+                    .statusCode(200)
+                    .body("data", not(empty()))
+                    .body("data.type", everyItem(equalTo("countries")));
+        }
+
+        /**
+         * The resource meta of a user is guarded by an {@code AccessPolicy}, instantiated by reflection like an
+         * owner id extractor.
+         */
+        @Test
+        public void get_userByIdAsAdmin_instantiatesAccessPolicy() {
+            given()
+                    .header("Content-Type", JsonApiMediaType.MEDIA_TYPE)
+                    .header(DEFAULT_ENTITLEMENTS_HEADER_NAME, "ADMIN")
+                    .get(url("/users/1"))
+                    .then()
+                    .statusCode(200)
+                    .body("data.meta.internalUserRef", equalTo("internal-1"));
         }
     }
 
