@@ -1,0 +1,89 @@
+name: Deploy Demo
+
+# Builds the Quarkus sample app as a native image and deploys it to Cloud Run as the public demo the documentation
+# links to. Manual: pick the branch or tag to deploy in the "Run workflow" dialog, usually right after a release so
+# the demo matches the documented version.
+#
+# Authenticates through Workload Identity Federation, so no Google credentials are stored in GitHub. Needs the
+# repository variables GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER, GCP_DEPLOY_SA, GCP_RUNTIME_SA and DEMO_PUBLIC_URL.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  SERVICE: jsonapi4j-demo
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/jsonapi4j/jsonapi4j-demo:${{ github.sha }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      # Tests are skipped: the Build and Native Image workflows already cover this code. The demo profile has to be
+      # active here, not only at runtime, because the jsonapi4j.* properties are fixed at build time. The extension's
+      # deployment module is listed explicitly: Quarkus resolves it on its own, so -am never reaches it.
+      - name: Build native executable
+        env:
+          DEMO_PUBLIC_URL: ${{ vars.DEMO_PUBLIC_URL }}
+        run: >
+          mvn -B package -pl jsonapi4j-rest-quarkus-parent/deployment,examples/jsonapi4j-quarkus-sampleapp -am -DskipTests
+          -Dnative -Dquarkus.native.container-build=true -Dquarkus.profile=demo
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push container image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f examples/jsonapi4j-quarkus-sampleapp/src/main/docker/Dockerfile.native-micro \
+            -t "$IMAGE" examples/jsonapi4j-quarkus-sampleapp
+          docker push "$IMAGE"
+
+      # max-instances=1: the data lives in memory, so a second instance would serve a different copy of it. It also
+      # caps the cost. min-instances=0 lets the service scale to zero, which resets the data as a side effect.
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --image "$IMAGE" \
+            --service-account "${{ vars.GCP_RUNTIME_SA }}" \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 512Mi \
+            --min-instances 0 \
+            --max-instances 1 \
+            --concurrency 80 \
+            --set-env-vars QUARKUS_PROFILE=demo
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')
+          curl -fsS --retry 3 "$URL/jsonapi/users/1" > /dev/null
+          echo "Demo is live at $URL" >> "$GITHUB_STEP_SUMMARY"
