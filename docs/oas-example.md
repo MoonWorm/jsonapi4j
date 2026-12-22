@@ -11,8 +11,9 @@ This is the OpenAPI document the [OpenAPI Plugin](/openapi-plugin/) generates fo
 their operations. Nothing here was written by hand: it is produced from the same registries the framework serves
 from, and regenerated on every build, so what you are reading is what the plugin actually emits.
 
-The `servers` entry points at `localhost` because this is the sample app's own document — there is no hosted
-backend behind it. It is here to be read, not called.
+The `servers` entry points at `localhost` because this document is generated from the sample app's default
+configuration. The same app runs live at `https://demo.api4.pro/jsonapi`, and serves its own copy of this document,
+with the live server, at [`https://demo.api4.pro/jsonapi/oas`](https://demo.api4.pro/jsonapi/oas).
 
 <p>
   <a class="btn btn--primary" href="/assets/oas/sample-app.json">Download the raw document</a>

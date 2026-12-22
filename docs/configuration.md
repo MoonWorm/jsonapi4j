@@ -160,7 +160,7 @@ When the [Meta API](/meta-api/) is enabled, a single `meta` link points to its `
 to `rootPath`, like every other link the framework generates. Other HTTP methods on the root path return a `405`.
 
 ```bash
-curl -s http://localhost:8080/jsonapi
+curl -s https://demo.api4.pro/jsonapi
 ```
 
 ```json
@@ -168,6 +168,7 @@ curl -s http://localhost:8080/jsonapi
   "links": {
     "self": "/",
     "countries": "/countries",
+    "currencies": "/currencies",
     "users": "/users",
     "meta": "/state/this"
   },

@@ -75,6 +75,10 @@ The [entry-point document](/configuration/#entry-point) at `GET {rootPath}` link
 
 The reserved singleton id is `this`; requesting any other id (e.g. `GET /state/bogus`) returns a `404`.
 
+To see it on a running app, the live demo of the sample app has the Meta API enabled:
+[`https://demo.api4.pro/jsonapi/state/this`](https://demo.api4.pro/jsonapi/state/this). The examples below use a
+hypothetical `orders` app.
+
 ### The `state` resource
 
 `GET /jsonapi/state/this` returns a snapshot of the running application and links to the four descriptor

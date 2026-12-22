@@ -28,6 +28,7 @@ import pro.api4.jsonapi4j.meta.operation.state.StateIntrospector;
 import pro.api4.jsonapi4j.operation.OperationMeta;
 import pro.api4.jsonapi4j.operation.OperationType;
 import pro.api4.jsonapi4j.operation.RegisteredOperation;
+import pro.api4.jsonapi4j.util.ReflectionUtils;
 
 import java.util.Comparator;
 import java.util.List;
@@ -65,7 +66,7 @@ public class MetaIntrospector implements PluginsIntrospector,
                         p.pluginName(),
                         p.enabled(),
                         p.precedence(),
-                        p.getClass().getName()))
+                        className(p)))
                 .sorted(Comparator.comparing(PluginAttributes::name))
                 .toList();
     }
@@ -86,7 +87,7 @@ public class MetaIntrospector implements PluginsIntrospector,
                 .filter(r -> !isMetaResource(r.getResourceType()))
                 .map(r -> new ResourceDescriptorAttributes(
                         r.getResourceType().getType(),
-                        r.getRegisteredAs() != null ? r.getRegisteredAs().getName() : r.getResource().getClass().getName()))
+                        r.getRegisteredAs() != null ? r.getRegisteredAs().getName() : className(r.getResource())))
                 .sorted(Comparator.comparing(ResourceDescriptorAttributes::type))
                 .toList();
     }
@@ -133,7 +134,7 @@ public class MetaIntrospector implements PluginsIntrospector,
                 rr.getRelationshipName().getName(),
                 rr.getParentResourceType().getType(),
                 rr.getRelationshipType().name(),
-                rr.getRelationship().getClass().getName());
+                className(rr.getRelationship()));
     }
 
     @Override
@@ -170,7 +171,15 @@ public class MetaIntrospector implements PluginsIntrospector,
                 pathTemplate(resourceType, relationshipName, operationType),
                 resourceType,
                 relationshipName,
-                ro.getOperation().getClass().getName());
+                className(ro.getOperation()));
+    }
+
+    /**
+     * The class the user wrote, not the container-generated proxy a bean may be handed over as - e.g. Quarkus'
+     * {@code ..._ProducerMethod_userOperations_..._ClientProxy} instead of {@code UserOperations}.
+     */
+    private static String className(Object component) {
+        return ReflectionUtils.unwrapProxyClass(component.getClass()).getName();
     }
 
     private String pathTemplate(String resourceType, String relationshipName, OperationType operationType) {
